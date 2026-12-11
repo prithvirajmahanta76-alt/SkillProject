@@ -53,7 +53,7 @@ export const speakTextAloud = async (text, language = 'hi-IN') => {
 
   try {
     const res = await api.synthesizeTTS(text, language);
-    if (res && res.audio_base64) {
+    if (res && res.audio_base64 && res.is_live_audio !== false && res.voice_used !== 'browser_speech_synthesis_recommended') {
       await playBase64Audio(res.audio_base64, res.audio_format || 'audio/mp3');
       return { success: true, voiceUsed: res.voice_used };
     }
@@ -61,14 +61,26 @@ export const speakTextAloud = async (text, language = 'hi-IN') => {
     console.warn('Backend TTS offline or fallback:', err.message);
   }
 
-  // Graceful browser Web Speech API fallback if backend TTS has no audio
+  // Browser Web Speech API fallback when Edge-TTS is offline or returns silent placeholder
   try {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = language;
-      window.speechSynthesis.speak(utterance);
-      return { success: true, voiceUsed: 'browser_native_synth' };
+      const voices = window.speechSynthesis.getVoices();
+      const langPrefix = language.split('-')[0].toLowerCase();
+      const matchedVoice =
+        voices.find((v) => v.lang.toLowerCase() === language.toLowerCase()) ||
+        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+      if (matchedVoice) {
+        utterance.voice = matchedVoice;
+      }
+      await new Promise((resolve) => {
+        utterance.onend = () => resolve(true);
+        utterance.onerror = () => resolve(false);
+        window.speechSynthesis.speak(utterance);
+      });
+      return { success: true, voiceUsed: matchedVoice ? matchedVoice.name : 'browser_native_synth' };
     }
   } catch (synthErr) {
     console.warn('Browser SpeechSynthesis fallback unavailable:', synthErr);

@@ -21,48 +21,61 @@ from app.ml.vocabulary import GLOSS_LIST
 
 def _build_prototype(finger_ext: dict) -> np.ndarray:
     """
-    Build a 21-landmark (63-float) prototype from a compact finger-state dict.
-    finger_ext keys: 'thumb', 'index', 'middle', 'ring', 'pinky'
-    value: 0.0 = fully curled, 1.0 = fully extended.
-    z values simulate slight depth (irrelevant for RF, but keeps shape realistic).
+    Build a 21-landmark (63-float) prototype from a compact finger-state & pose dict.
+    finger_ext keys:
+      - 'thumb', 'index', 'middle', 'ring', 'pinky': 0.0 = curled, 1.0 = extended
+      - 'spread': 0.0 = fingers pressed together, 1.0 = fanned wide
+      - 'tilt': hand orientation rotation in radians (e.g. upright 0.0, horizontal 1.4, inverted 2.8)
+      - 'pinch': 0.0 = open, 1.0 = thumb & index tips touching
     """
     pts = np.zeros((21, 3), dtype=np.float32)
 
     # --- Wrist (landmark 0) ---
     pts[0] = [0.0, 0.0, 0.0]
 
+    spread = finger_ext.get('spread', 0.25)
+    tilt = finger_ext.get('tilt', 0.0)
+    pinch = finger_ext.get('pinch', 0.0)
+
     # ----- Thumb (1-4) -----
     te = finger_ext.get('thumb', 0.0)
-    pts[1] = [-0.15, 0.05, 0.0]            # CMC
-    pts[2] = [-0.25 - te * 0.05, 0.10 + te * 0.08, 0.0]  # MCP
-    pts[3] = [-0.30 - te * 0.10, 0.18 + te * 0.10, 0.0]  # IP
-    pts[4] = [-0.33 - te * 0.14, 0.26 + te * 0.12, te * 0.02]  # TIP
+    pts[1] = [-0.15, 0.05, 0.0]
+    pts[2] = [-0.25 - te * 0.05 + pinch * 0.08, 0.10 + te * 0.08, 0.0]
+    pts[3] = [-0.30 - te * 0.10 + pinch * 0.18, 0.18 + te * 0.10, -pinch * 0.03]
+    pts[4] = [-0.33 - te * 0.14 + pinch * 0.30, 0.26 + te * 0.12 + pinch * 0.08, te * 0.02 - pinch * 0.05]
 
     # ----- Finger helper -----
-    # finger_x_base: lateral offset for each finger column
     finger_configs = [
-        # (x_base, MCP_y, curl_direction, label)
-        (0.05,  0.20, 'index'),
-        (0.00,  0.22, 'middle'),
-        (-0.05, 0.20, 'ring'),
-        (-0.10, 0.17, 'pinky'),
+        (0.05 + spread * 0.06,  0.20, 'index'),
+        (0.00 + spread * 0.01,  0.22, 'middle'),
+        (-0.05 - spread * 0.03, 0.20, 'ring'),
+        (-0.10 - spread * 0.08, 0.17, 'pinky'),
     ]
     lm_offset = 5  # landmark 5 = index MCP
     for x_base, mcp_y, key in finger_configs:
         ext = finger_ext.get(key, 0.0)
-        # MCP stays near palm
+        x_fan = x_base * (1.0 + spread * 0.5)
         pts[lm_offset + 0] = [x_base, mcp_y, 0.0]
-        # PIP: curls toward palm when ext=0
-        pts[lm_offset + 1] = [x_base + ext * 0.00, mcp_y + 0.08 + ext * 0.06, -ext * 0.02]
-        # DIP
-        pts[lm_offset + 2] = [x_base + ext * 0.00, mcp_y + 0.15 + ext * 0.10, -ext * 0.03]
-        # TIP: fully curled → near MCP; extended → above DIP
+        pts[lm_offset + 1] = [x_base + (x_fan - x_base) * 0.4, mcp_y + 0.08 + ext * 0.06, -ext * 0.02]
+        pts[lm_offset + 2] = [x_base + (x_fan - x_base) * 0.75, mcp_y + 0.15 + ext * 0.10, -ext * 0.03]
         if ext > 0.5:
-            pts[lm_offset + 3] = [x_base, mcp_y + 0.22 + ext * 0.10, -ext * 0.03]
+            tip_x = x_fan
+            tip_y = mcp_y + 0.22 + ext * 0.10
+            tip_z = -ext * 0.03
+            if key == 'index' and pinch > 0.5:
+                tip_x = pts[4][0] + 0.02
+                tip_y = pts[4][1] + 0.02
+                tip_z = pts[4][2]
+            pts[lm_offset + 3] = [tip_x, tip_y, tip_z]
         else:
-            # curled: tip returns toward palm
             pts[lm_offset + 3] = [x_base + (1 - ext) * 0.05, mcp_y + 0.08 - (1 - ext) * 0.06, (1 - ext) * 0.04]
         lm_offset += 4
+
+    # Apply 2D hand rotation around wrist (tilt in Z-plane) so horizontal/downward signs are distinct
+    if tilt != 0.0:
+        c, s = np.cos(tilt), np.sin(tilt)
+        rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float32)
+        pts = pts @ rot.T
 
     # Normalize: center at wrist (pt 0 already 0,0,0), scale by max Euclidean distance
     max_dist = np.max(np.linalg.norm(pts, axis=1)) + 1e-7
@@ -71,35 +84,34 @@ def _build_prototype(finger_ext: dict) -> np.ndarray:
 
 
 # ---------------------------------------------------------------------------
-# 25 ISL sign prototypes — compact hand-shape descriptions
+# 25 strictly separable ISL sign prototypes
 # ---------------------------------------------------------------------------
 ISL_PROTOTYPES = {
-    # GLOSS: {'thumb': ext, 'index': ext, 'middle': ext, 'ring': ext, 'pinky': ext}
-    "PAIN":        {'thumb': 0.0, 'index': 1.0, 'middle': 0.3, 'ring': 0.1, 'pinky': 0.0},
-    "DOCTOR":      {'thumb': 0.5, 'index': 1.0, 'middle': 1.0, 'ring': 0.0, 'pinky': 0.0},
-    "MEDICINE":    {'thumb': 0.8, 'index': 0.5, 'middle': 0.5, 'ring': 0.3, 'pinky': 0.3},
-    "HOSPITAL":    {'thumb': 0.6, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0},
-    "EMERGENCY":   {'thumb': 1.0, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "HELP":        {'thumb': 1.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "WATER":       {'thumb': 0.0, 'index': 0.3, 'middle': 0.3, 'ring': 0.3, 'pinky': 0.3},
-    "FOOD":        {'thumb': 0.5, 'index': 0.5, 'middle': 0.5, 'ring': 0.5, 'pinky': 0.5},
-    "FEVER":       {'thumb': 0.2, 'index': 0.9, 'middle': 0.9, 'ring': 0.1, 'pinky': 0.1},
-    "HEADACHE":    {'thumb': 0.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "STOMACH":     {'thumb': 0.3, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "CHEST":       {'thumb': 1.0, 'index': 0.9, 'middle': 0.9, 'ring': 0.9, 'pinky': 0.9},
-    "BREATHE":     {'thumb': 0.6, 'index': 0.6, 'middle': 0.6, 'ring': 0.6, 'pinky': 0.6},
-    "DIZZY":       {'thumb': 0.4, 'index': 1.0, 'middle': 0.0, 'ring': 1.0, 'pinky': 0.0},
-    "YES":         {'thumb': 0.0, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "NO":          {'thumb': 0.9, 'index': 1.0, 'middle': 1.0, 'ring': 0.0, 'pinky': 0.0},
-    "PLEASE":      {'thumb': 1.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 1.0},
-    "THANK_YOU":   {'thumb': 0.5, 'index': 1.0, 'middle': 0.5, 'ring': 0.0, 'pinky': 0.0},
-    "STOP":        {'thumb': 0.9, 'index': 0.9, 'middle': 0.9, 'ring': 0.9, 'pinky': 0.9},
-    "WAIT":        {'thumb': 0.3, 'index': 0.9, 'middle': 0.9, 'ring': 0.9, 'pinky': 0.9},
-    "INJECTION":   {'thumb': 0.0, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "BLOOD":       {'thumb': 1.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0},
-    "URINE":       {'thumb': 0.7, 'index': 0.3, 'middle': 0.3, 'ring': 0.7, 'pinky': 0.7},
-    "WHEELCHAIR":  {'thumb': 0.4, 'index': 0.4, 'middle': 0.4, 'ring': 0.4, 'pinky': 0.4},
-    "FAMILY":      {'thumb': 1.0, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0},
+    "PAIN":        {'thumb': 0.0, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'spread': 0.1, 'tilt': 0.0},
+    "DOCTOR":      {'thumb': 0.4, 'index': 1.0, 'middle': 1.0, 'ring': 0.0, 'pinky': 0.0, 'spread': 0.1, 'tilt': 0.0},
+    "MEDICINE":    {'thumb': 0.8, 'index': 0.7, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'pinch': 0.9, 'tilt': 0.3},
+    "HOSPITAL":    {'thumb': 0.5, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0, 'spread': 0.0, 'tilt': 0.0},
+    "EMERGENCY":   {'thumb': 1.0, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 1.0, 'spread': 0.7, 'tilt': 0.0},
+    "HELP":        {'thumb': 1.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'tilt': 0.0},
+    "WATER":       {'thumb': 0.1, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 0.0, 'spread': 0.6, 'tilt': 0.0},
+    "FOOD":        {'thumb': 0.6, 'index': 0.6, 'middle': 0.6, 'ring': 0.6, 'pinky': 0.6, 'pinch': 0.7, 'tilt': -0.4},
+    "FEVER":       {'thumb': 0.2, 'index': 1.0, 'middle': 1.0, 'ring': 0.0, 'pinky': 0.0, 'spread': 0.5, 'tilt': 1.35},
+    "HEADACHE":    {'thumb': 0.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'tilt': 0.0},
+    "STOMACH":     {'thumb': 0.2, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'tilt': 1.55},
+    "CHEST":       {'thumb': 0.9, 'index': 0.9, 'middle': 0.9, 'ring': 0.9, 'pinky': 0.9, 'spread': 0.85, 'tilt': 1.25},
+    "BREATHE":     {'thumb': 0.7, 'index': 0.8, 'middle': 0.8, 'ring': 0.8, 'pinky': 0.8, 'spread': 0.4, 'tilt': -1.25},
+    "DIZZY":       {'thumb': 0.2, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 1.0, 'spread': 0.4, 'tilt': 0.5},
+    "YES":         {'thumb': 0.0, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'tilt': -0.85},
+    "NO":          {'thumb': 0.9, 'index': 1.0, 'middle': 1.0, 'ring': 0.0, 'pinky': 0.0, 'spread': 0.7, 'tilt': -0.5},
+    "PLEASE":      {'thumb': 1.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 1.0, 'spread': 0.8, 'tilt': 0.0},
+    "THANK_YOU":   {'thumb': 0.9, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0, 'spread': 0.1, 'tilt': -0.75},
+    "STOP":        {'thumb': 0.9, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0, 'spread': 0.95, 'tilt': 0.0},
+    "WAIT":        {'thumb': 0.1, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0, 'spread': 0.5, 'tilt': 0.6},
+    "INJECTION":   {'thumb': 0.8, 'index': 1.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'tilt': 2.2},
+    "BLOOD":       {'thumb': 1.0, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 0.0, 'tilt': -1.55},
+    "URINE":       {'thumb': 0.2, 'index': 0.0, 'middle': 0.0, 'ring': 0.0, 'pinky': 1.0, 'spread': 0.3, 'tilt': 0.0},
+    "WHEELCHAIR":  {'thumb': 0.3, 'index': 0.6, 'middle': 0.6, 'ring': 0.0, 'pinky': 0.0, 'tilt': 2.6},
+    "FAMILY":      {'thumb': 1.0, 'index': 1.0, 'middle': 1.0, 'ring': 1.0, 'pinky': 1.0, 'spread': 0.45, 'tilt': 2.95},
 }
 
 # Verify all 25 vocabulary signs have prototypes

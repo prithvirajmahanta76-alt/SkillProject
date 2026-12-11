@@ -291,18 +291,14 @@ Respond strictly in pure JSON format:
     description="Extracts drug name, dosage, checks expiry risk, verifies patient allergies, and produces an instant audio summary for blind users.",
 )
 async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
-    # 1. Try Gemini 1.5 Vision OCR if API Key present and image provided
+    # 1. Try Gemini 1.5 Vision OCR if API Key present and real image provided
     gemini_result = None
-    if request.image_base64 and len(request.image_base64) > 100:
+    if request.image_base64 and len(request.image_base64) > 100 and "dummy" not in request.image_base64.lower():
         gemini_result = _scan_medicine_with_gemini(request.image_base64, request.preferred_language)
 
     # 2. Match with Indian Clinical Drug Knowledge Base
     target_lang = request.preferred_language.split("-")[0]
-    # Offline: rotate through 6 presets instead of always defaulting to Dolo 650
-    global _medicine_scan_counter
-    offline_key = _OFFLINE_MEDICINE_ROTATION[_medicine_scan_counter % len(_OFFLINE_MEDICINE_ROTATION)]
-    _medicine_scan_counter += 1
-    matched_entry = INDIAN_ESSENTIAL_DRUGS_DB.get(offline_key, INDIAN_ESSENTIAL_DRUGS_DB["paracetamol"])
+    matched_entry = None
 
     if gemini_result and "medicine_name" in gemini_result:
         med_name_lower = gemini_result["medicine_name"].lower()
@@ -311,33 +307,56 @@ async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
                 matched_entry = entry
                 break
 
+    if matched_entry is None and not (gemini_result and "medicine_name" in gemini_result):
+        # Offline fallback: rotate through clinical presets only when Gemini Vision did not extract a drug
+        global _medicine_scan_counter
+        offline_key = _OFFLINE_MEDICINE_ROTATION[_medicine_scan_counter % len(_OFFLINE_MEDICINE_ROTATION)]
+        _medicine_scan_counter += 1
+        matched_entry = INDIAN_ESSENTIAL_DRUGS_DB.get(offline_key, INDIAN_ESSENTIAL_DRUGS_DB["paracetamol"])
+
     # 3. Patient Allergy Contraindication Cross-Check
     has_allergy_risk = False
-    allergy_warnings = list(matched_entry["warnings"])
+    allergy_warnings = list(
+        matched_entry["warnings"] if matched_entry else gemini_result.get("warnings", [])
+    )
     patient_info = PATIENT_ALLERGY_REGISTRY.get(request.patient_id or "PAT-9842")
 
-    if patient_info and matched_entry.get("allergy_family"):
-        allergy_fam = matched_entry["allergy_family"].lower()
+    allergy_check_tokens = []
+    if matched_entry and matched_entry.get("allergy_family"):
+        allergy_check_tokens.append(matched_entry["allergy_family"].lower())
+    if gemini_result:
+        allergy_check_tokens.append(gemini_result.get("medicine_name", "").lower())
+        allergy_check_tokens.extend(a.lower() for a in gemini_result.get("active_ingredients", []))
+
+    if patient_info:
         for patient_allergy in patient_info["allergies"]:
-            if patient_allergy.lower() in allergy_fam or allergy_fam in patient_allergy.lower():
+            pa_low = patient_allergy.lower()
+            if any(pa_low in tok or tok in pa_low for tok in allergy_check_tokens if tok):
                 has_allergy_risk = True
                 allergy_warnings.insert(
                     0,
                     f"🚨 CRITICAL CONTRAINDICATION: Patient {patient_info['name']} has documented {patient_allergy} Allergy! DO NOT ADMINISTER."
                 )
+                break
 
-    spoken = matched_entry["spoken"].get(target_lang, matched_entry["spoken"]["en"])
+    if gemini_result and "medicine_name" in gemini_result:
+        spoken = gemini_result.get("spoken_summary") or (
+            matched_entry["spoken"].get(target_lang, matched_entry["spoken"]["en"]) if matched_entry else f"{gemini_result['medicine_name']} scanned."
+        )
+    else:
+        spoken = matched_entry["spoken"].get(target_lang, matched_entry["spoken"]["en"])
+
     if has_allergy_risk:
-        spoken = f"Warning: Allergy Conflict! Patient is allergic to this medicine. " + spoken
+        spoken = "Warning: Allergy Conflict! Patient is allergic to this medicine. " + spoken
 
     return MedicineScanResponse(
-        medicine_name=gemini_result.get("medicine_name", matched_entry["name"]) if gemini_result else matched_entry["name"],
-        strength=gemini_result.get("strength", matched_entry["strength"]) if gemini_result else matched_entry["strength"],
-        active_ingredients=gemini_result.get("active_ingredients", matched_entry["active_ingredients"]) if gemini_result else matched_entry["active_ingredients"],
-        dosage_instructions=gemini_result.get("dosage_instructions", matched_entry["dosage"]) if gemini_result else matched_entry["dosage"],
-        expiry_date=gemini_result.get("expiry_date", matched_entry["expiry_date"]) if gemini_result else matched_entry["expiry_date"],
-        is_expired=gemini_result.get("is_expired", matched_entry["is_expired"]) if gemini_result else matched_entry["is_expired"],
-        schedule=matched_entry.get("schedule", "Over-The-Counter (OTC)"),
+        medicine_name=gemini_result.get("medicine_name", matched_entry["name"] if matched_entry else "Unknown Medicine") if gemini_result else matched_entry["name"],
+        strength=gemini_result.get("strength", matched_entry["strength"] if matched_entry else None) if gemini_result else matched_entry["strength"],
+        active_ingredients=gemini_result.get("active_ingredients", matched_entry["active_ingredients"] if matched_entry else []) if gemini_result else matched_entry["active_ingredients"],
+        dosage_instructions=gemini_result.get("dosage_instructions", matched_entry["dosage"] if matched_entry else "Consult physician before use.") if gemini_result else matched_entry["dosage"],
+        expiry_date=gemini_result.get("expiry_date", matched_entry["expiry_date"] if matched_entry else None) if gemini_result else matched_entry["expiry_date"],
+        is_expired=gemini_result.get("is_expired", matched_entry["is_expired"] if matched_entry else False) if gemini_result else matched_entry["is_expired"],
+        schedule=matched_entry.get("schedule", "Prescription / Verified Scan") if matched_entry else "Gemini Vision OCR Scan",
         has_allergy_contraindication=has_allergy_risk,
         warnings=allergy_warnings,
         spoken_summary=spoken,

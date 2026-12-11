@@ -49,8 +49,8 @@ VOICE_MAP: Dict[str, str] = {
     "te": "te-IN-MohanNeural",
     "en-IN": "en-IN-NeerjaNeural",
     "en": "en-IN-NeerjaNeural",
-    "or-IN": "hi-IN-SwaraNeural",  # High-compatibility Indic neural fallback
-    "or": "hi-IN-SwaraNeural",
+    "or-IN": "or-IN-SubhasiniNeural",
+    "or": "or-IN-SubhasiniNeural",
 }
 
 
@@ -73,6 +73,7 @@ class TTSResponse(BaseModel):
     audio_url: Optional[str] = Field(default=None)
     audio_base64: Optional[str] = Field(default=None, description="Base64 encoded real MP3 audio stream")
     voice_used: str = Field(..., example="hi-IN-MadhurNeural")
+    is_live_audio: bool = Field(default=True, description="True if synthesized neural speech, False if offline fallback")
 
 
 class STTRequest(BaseModel):
@@ -163,33 +164,42 @@ async def text_to_speech(request: TTSRequest) -> TTSResponse:
         pass
 
     if has_edge_tts and request.text:
-        try:
-            async def _generate():
-                communicate = edge_tts.Communicate(request.text, voice)
-                audio_bytes = bytearray()
-                async for chunk in communicate.stream():
-                    if chunk["type"] == "audio":
-                        audio_bytes.extend(chunk["data"])
-                return audio_bytes
+        candidate_voices = [voice]
+        if request.language in ("or", "or-IN") and voice != "hi-IN-SwaraNeural":
+            candidate_voices.append("hi-IN-SwaraNeural")
+        for cand_voice in candidate_voices:
+            try:
+                async def _generate(target_v=cand_voice):
+                    communicate = edge_tts.Communicate(request.text, target_v)
+                    audio_bytes = bytearray()
+                    async for chunk in communicate.stream():
+                        if chunk["type"] == "audio":
+                            audio_bytes.extend(chunk["data"])
+                    return audio_bytes
 
-            audio_bytes = await asyncio.wait_for(_generate(), timeout=3.0)
-            if audio_bytes:
-                audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
-        except Exception as e:
-            print(f"EdgeTTS generation fallback: {e}")
+                audio_bytes = await asyncio.wait_for(_generate(), timeout=3.0)
+                if audio_bytes:
+                    audio_b64 = base64.b64encode(audio_bytes).decode("utf-8")
+                    voice = cand_voice
+                    break
+            except Exception as e:
+                print(f"EdgeTTS generation fallback ({cand_voice}): {e}")
 
-    # Fallback to valid silent WAV if offline
+    is_live_audio = bool(audio_b64)
+    # Fallback to valid silent WAV if offline, and flag is_live_audio=False so client uses Web Speech API
     if not audio_b64:
         audio_b64 = _SILENT_WAV_B64
+        voice = "browser_speech_synthesis_recommended"
 
     return TTSResponse(
         text=request.text,
         language=request.language,
-        audio_format="audio/mp3",
+        audio_format="audio/mp3" if is_live_audio else "audio/wav",
         duration_seconds=round(duration, 2),
         audio_url=f"/static/audio/tts_{request.language}.mp3",
         audio_base64=audio_b64,
         voice_used=voice,
+        is_live_audio=is_live_audio,
     )
 
 

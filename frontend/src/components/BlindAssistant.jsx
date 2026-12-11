@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Eye,
   Volume2,
@@ -12,6 +12,9 @@ import {
   Smartphone,
   Sparkles,
   VolumeX,
+  Camera,
+  VideoOff,
+  Upload,
 } from 'lucide-react';
 
 /**
@@ -35,6 +38,84 @@ export default function BlindAssistant({
   const [playbackSpeed, setPlaybackSpeed] = useState('1.0x');
   const [smsSent, setSmsSent] = useState(false);
   const [selectedFacility, setSelectedFacility] = useState('EMERGENCY');
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState(null);
+  const [capturedPreview, setCapturedPreview] = useState(null);
+
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  const toggleLiveCamera = async () => {
+    if (isCameraActive) {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      setIsCameraActive(false);
+      return;
+    }
+    setCameraError(null);
+    setCapturedPreview(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      streamRef.current = stream;
+      setIsCameraActive(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+      });
+    } catch {
+      setCameraError('Camera unavailable — upload a strip photo or tap Scan for clinical preset.');
+      setIsCameraActive(false);
+    }
+  };
+
+  const captureAndScan = () => {
+    setActiveScanType('MEDICINE');
+    if (isCameraActive && videoRef.current && canvasRef.current && videoRef.current.videoWidth > 0) {
+      const canvas = canvasRef.current;
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      const dataUri = canvas.toDataURL('image/jpeg', 0.85);
+      setCapturedPreview(dataUri);
+      handleScanMedicine(dataUri);
+    } else if (capturedPreview) {
+      handleScanMedicine(capturedPreview);
+    } else {
+      handleScanMedicine(null);
+    }
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUri = reader.result;
+      if (typeof dataUri === 'string') {
+        setCapturedPreview(dataUri);
+        setActiveScanType('MEDICINE');
+        handleScanMedicine(dataUri);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Corridor facilities navigation dictionary
   const CORRIDOR_FACILITIES = {
@@ -173,8 +254,57 @@ export default function BlindAssistant({
           </div>
         </div>
 
-        {/* Accessibility & Auto-Scan Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {/* Accessibility, Live Camera & Upload Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={toggleLiveCamera}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 14px',
+              borderRadius: '999px',
+              background: isCameraActive ? 'rgba(220, 38, 38, 0.12)' : 'rgba(15, 118, 110, 0.12)',
+              color: isCameraActive ? '#DC2626' : '#0F766E',
+              border: `1px solid ${isCameraActive ? 'rgba(220, 38, 38, 0.35)' : 'rgba(15, 118, 110, 0.35)'}`,
+              fontSize: '12px',
+              fontWeight: '800',
+              cursor: 'pointer',
+            }}
+          >
+            {isCameraActive ? <VideoOff size={13} /> : <Camera size={13} />}
+            {isCameraActive ? 'Stop Camera' : 'Live Camera'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 14px',
+              borderRadius: '999px',
+              background: 'rgba(255, 255, 255, 0.85)',
+              color: '#57534E',
+              border: '1px solid rgba(217, 180, 130, 0.5)',
+              fontSize: '12px',
+              fontWeight: '800',
+              cursor: 'pointer',
+            }}
+          >
+            <Upload size={13} /> Upload Strip Photo
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoUpload}
+            style={{ display: 'none' }}
+          />
+          <canvas ref={canvasRef} style={{ display: 'none' }} />
+
           <button
             type="button"
             onClick={() => setAutoScanEnabled(!autoScanEnabled)}
@@ -221,10 +351,7 @@ export default function BlindAssistant({
         {/* Toggle 1: Medicine Scanner */}
         <button
           type="button"
-          onClick={() => {
-            setActiveScanType('MEDICINE');
-            handleScanMedicine();
-          }}
+          onClick={captureAndScan}
           disabled={isScanning}
           style={{
             padding: '24px',
@@ -341,6 +468,40 @@ export default function BlindAssistant({
           boxShadow: 'inset 0 0 40px rgba(0, 0, 0, 0.8), 0 8px 24px rgba(180, 83, 9, 0.06)',
         }}
       >
+        {/* Live Video Stream or Captured Photo Background */}
+        {isCameraActive && (
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              opacity: 0.9,
+              zIndex: 1,
+            }}
+          />
+        )}
+        {!isCameraActive && capturedPreview && (
+          <img
+            src={capturedPreview}
+            alt="Captured medicine strip"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              opacity: 0.78,
+              zIndex: 1,
+            }}
+          />
+        )}
+
         {/* Sweeping Laser Bar */}
         <div
           style={{
@@ -369,16 +530,23 @@ export default function BlindAssistant({
             color: '#94A3B8',
             fontSize: '12px',
             animation: 'reticleGlow 2s infinite ease-in-out',
-            background: 'rgba(245, 158, 11, 0.05)',
+            background: 'rgba(15, 23, 42, 0.35)',
+            zIndex: 5,
           }}
         >
-          <div style={{ textAlign: 'center' }}>
+          <div style={{ textAlign: 'center', padding: '0 10px' }}>
             <ScanLine size={34} style={{ margin: '0 auto 8px', color: '#F59E0B' }} />
             <div style={{ fontWeight: '800', color: '#FFFFFF', fontSize: '14px' }}>
-              {activeScanType === 'MEDICINE' ? 'Paracetamol / Strip Target Locked' : 'Signboard Text Locked'}
+              {isCameraActive
+                ? 'Live Viewfinder Active — Tap Scan to Capture'
+                : capturedPreview
+                ? 'Captured Frame Analyzed via Vision OCR'
+                : activeScanType === 'MEDICINE'
+                ? 'Medicine Strip Target Ready'
+                : 'Signboard Text Ready'}
             </div>
             <div style={{ fontSize: '11px', color: '#CBD5E1', marginTop: '3px' }}>
-              Gemini Vision OCR • 1080p Ultra-Sharp • 98.4% Confidence
+              {cameraError || 'Gemini Vision OCR • Real Frame Capture + NLEM Fallback'}
             </div>
           </div>
         </div>

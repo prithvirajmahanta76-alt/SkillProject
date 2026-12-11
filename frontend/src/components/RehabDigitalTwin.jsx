@@ -8,10 +8,54 @@ import {
   Volume2,
   TrendingUp,
   Award,
+  Video,
   VideoOff,
   ChevronRight,
 } from 'lucide-react';
 import api from '../services/api';
+
+function loadMediaPipePose() {
+  return new Promise((resolve, reject) => {
+    if (window.__mediapipePoseLoaded && window.Pose) {
+      resolve();
+      return;
+    }
+    const poseScript = document.createElement('script');
+    poseScript.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js';
+    poseScript.crossOrigin = 'anonymous';
+    poseScript.onload = () => {
+      const camScript = document.createElement('script');
+      camScript.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js';
+      camScript.crossOrigin = 'anonymous';
+      camScript.onload = () => {
+        window.__mediapipePoseLoaded = true;
+        resolve();
+      };
+      camScript.onerror = reject;
+      document.head.appendChild(camScript);
+    };
+    poseScript.onerror = reject;
+    document.head.appendChild(poseScript);
+  });
+}
+
+function calcAngle3D(a, b, c) {
+  const ba = { x: a.x - b.x, y: a.y - b.y, z: (a.z || 0) - (b.z || 0) };
+  const bc = { x: c.x - b.x, y: c.y - b.y, z: (c.z || 0) - (b.z || 0) };
+  const dot = ba.x * bc.x + ba.y * bc.y + ba.z * bc.z;
+  const magA = Math.hypot(ba.x, ba.y, ba.z);
+  const magC = Math.hypot(bc.x, bc.y, bc.z);
+  if (!magA || !magC) return 0;
+  const cos = Math.max(-1, Math.min(1, dot / (magA * magC)));
+  return Math.round((Math.acos(cos) * 180) / Math.PI);
+}
+
+const PROTOCOL_POINTS = {
+  SHOULDER_ABDUCTION_RIGHT: [24, 12, 14],
+  ELBOW_FLEXION_LEFT: [11, 13, 15],
+  KNEE_EXTENSION_RIGHT: [24, 26, 28],
+  CERVICAL_ROTATION: [11, 0, 12],
+};
 
 const PROTOCOLS = [
   {
@@ -73,9 +117,16 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
   const [sessionHistory, setSessionHistory] = useState(INITIAL_SESSION_HISTORY);
   const [savingSession, setSavingSession] = useState(false);
   const [sessionSuccess, setSessionSuccess] = useState(false);
+  const [isLivePoseCamera, setIsLivePoseCamera] = useState(false);
+  const [poseStatus, setPoseStatus] = useState('Simulator ready — or click Live Pose Camera for MediaPipe 33-landmark tracking');
 
   const canvasRef = useRef(null);
+  const videoRef = useRef(null);
+  const cameraObjRef = useRef(null);
+  const poseObjRef = useRef(null);
   const animRef = useRef(null);
+  const lastApiCallRef = useRef(0);
+  const repReadyRef = useRef(true);
 
   const drawSkeleton = useCallback((angle, target) => {
     const canvas = canvasRef.current;
@@ -203,9 +254,142 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
     return () => { active = false; };
   }, []);
 
-  // Exercise Animation & Kinetic Joint Tracker Simulator
+  const stopLivePose = useCallback(() => {
+    if (cameraObjRef.current) {
+      try {
+        cameraObjRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      cameraObjRef.current = null;
+    }
+    if (poseObjRef.current) {
+      try {
+        poseObjRef.current.close();
+      } catch {
+        // Ignore close errors
+      }
+      poseObjRef.current = null;
+    }
+    setIsLivePoseCamera(false);
+  }, []);
+
   useEffect(() => {
-    if (!isExercising) {
+    return () => stopLivePose();
+  }, [stopLivePose]);
+
+  const toggleLivePoseCamera = async () => {
+    if (isLivePoseCamera) {
+      stopLivePose();
+      setPoseStatus('Live Pose Camera stopped.');
+      return;
+    }
+
+    setIsExercising(false);
+    setPoseStatus('Loading MediaPipe 33-Point Pose CDN...');
+    try {
+      await loadMediaPipePose();
+      if (!window.Pose || !window.Camera || !videoRef.current) {
+        throw new Error('MediaPipe Pose unavailable');
+      }
+
+      const pose = new window.Pose({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${file}`,
+      });
+      pose.setOptions({
+        modelComplexity: 1,
+        smoothLandmarks: true,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+      });
+
+      pose.onResults((results) => {
+        const canvas = canvasRef.current;
+        if (!canvas || !results.poseLandmarks) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        const lms = results.poseLandmarks;
+        const connections = [
+          [11, 12], [11, 23], [12, 24], [23, 24],
+          [11, 13], [13, 15], [12, 14], [14, 16],
+          [23, 25], [25, 27], [24, 26], [26, 28],
+        ];
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+        ctx.lineWidth = 4;
+        connections.forEach(([i, j]) => {
+          if (lms[i] && lms[j]) {
+            ctx.beginPath();
+            ctx.moveTo(lms[i].x * w, lms[i].y * h);
+            ctx.lineTo(lms[j].x * w, lms[j].y * h);
+            ctx.stroke();
+          }
+        });
+
+        const pts = PROTOCOL_POINTS[selectedProtocol.id] || [24, 12, 14];
+        const a = lms[pts[0]];
+        const b = lms[pts[1]];
+        const c = lms[pts[2]];
+        if (a && b && c) {
+          const angle = calcAngle3D(a, b, c);
+          setCurrentAngle(angle);
+
+          if (angle >= selectedProtocol.target_angle * 0.9 && repReadyRef.current) {
+            repReadyRef.current = false;
+            setRepsCompleted((prev) => prev + 1);
+          } else if (angle < selectedProtocol.target_angle * 0.55) {
+            repReadyRef.current = true;
+          }
+
+          // Highlight active vertex
+          ctx.fillStyle = angle >= selectedProtocol.target_angle * 0.9 ? '#16A34A' : '#F59E0B';
+          [a, b, c].forEach((pt) => {
+            ctx.beginPath();
+            ctx.arc(pt.x * w, pt.y * h, 7, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          const now = Date.now();
+          if (now - lastApiCallRef.current > 700) {
+            lastApiCallRef.current = now;
+            api.evaluatePose(selectedProtocol.id, lms.slice(0, 33), selectedProtocol.target_angle, 0, 'PAT-9842')
+              .then((evalRes) => {
+                if (evalRes) {
+                  setCompensatoryFlags(evalRes.compensatory_flags || []);
+                  setVoiceCue(evalRes.realtime_cue || 'Maintain controlled joint motion.');
+                }
+              })
+              .catch(() => {});
+          }
+        }
+      });
+
+      const camera = new window.Camera(videoRef.current, {
+        onFrame: async () => {
+          if (poseObjRef.current && videoRef.current) {
+            await poseObjRef.current.send({ image: videoRef.current });
+          }
+        },
+        width: 480,
+        height: 320,
+      });
+
+      poseObjRef.current = pose;
+      cameraObjRef.current = camera;
+      setIsLivePoseCamera(true);
+      setPoseStatus('Live 33-Point MediaPipe Pose Active');
+      await camera.start();
+    } catch {
+      stopLivePose();
+      setPoseStatus('Webcam/CDN unavailable — using kinematic digital twin simulator.');
+    }
+  };
+
+  // Exercise Animation & Kinetic Joint Tracker Simulator (runs when live camera is off)
+  useEffect(() => {
+    if (!isExercising || isLivePoseCamera) {
       if (animRef.current) cancelAnimationFrame(animRef.current);
       return;
     }
@@ -249,7 +433,7 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
-  }, [isExercising, selectedProtocol, drawSkeleton]);
+  }, [isExercising, isLivePoseCamera, selectedProtocol, drawSkeleton]);
 
   const handleSaveSession = async () => {
     setSavingSession(true);
@@ -337,10 +521,36 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
           </div>
         </div>
 
-        {/* Start / Stop Toggle */}
-        <div style={{ display: 'flex', gap: '12px' }}>
+        {/* Start / Stop & Live Pose Camera Toggles */}
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <button
-            onClick={() => setIsExercising(!isExercising)}
+            onClick={toggleLivePoseCamera}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '12px 18px',
+              borderRadius: '14px',
+              background: isLivePoseCamera
+                ? 'linear-gradient(135deg, #15803D, #16A34A)'
+                : 'rgba(255, 255, 255, 0.9)',
+              color: isLivePoseCamera ? '#FFFFFF' : '#0F766E',
+              fontWeight: '800',
+              fontSize: '13px',
+              border: isLivePoseCamera ? 'none' : '1px solid rgba(15, 118, 110, 0.45)',
+              cursor: 'pointer',
+              boxShadow: '0 4px 12px rgba(15, 118, 110, 0.15)',
+            }}
+          >
+            {isLivePoseCamera ? <VideoOff size={18} /> : <Video size={18} />}
+            {isLivePoseCamera ? 'Stop Pose Camera' : 'Live MediaPipe Pose'}
+          </button>
+
+          <button
+            onClick={() => {
+              if (isLivePoseCamera) stopLivePose();
+              setIsExercising(!isExercising);
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -360,7 +570,7 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
             }}
           >
             {isExercising ? <VideoOff size={18} /> : <Play size={18} />}
-            {isExercising ? 'Pause Therapy Session' : 'Start Live Therapy Session'}
+            {isExercising ? 'Pause Demo Twin' : 'Run Kinematic Twin'}
           </button>
         </div>
       </div>
@@ -421,7 +631,7 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
             </div>
           </div>
 
-          {/* Skeleton Canvas Viewport */}
+          {/* Skeleton Canvas Viewport (with hidden/active Live Pose Video) */}
           <div
             style={{
               position: 'relative',
@@ -436,7 +646,37 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
               justifyContent: 'center',
             }}
           >
-            <canvas ref={canvasRef} width={480} height={320} style={{ width: '100%', height: '100%' }} />
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                display: isLivePoseCamera ? 'block' : 'none',
+                transform: 'scaleX(-1)',
+                opacity: 0.85,
+              }}
+            />
+            <canvas
+              ref={canvasRef}
+              width={480}
+              height={320}
+              style={{
+                width: '100%',
+                height: '100%',
+                position: 'relative',
+                zIndex: 2,
+                transform: isLivePoseCamera ? 'scaleX(-1)' : 'none',
+              }}
+            />
+            <div style={{ position: 'absolute', top: '12px', right: '12px', zIndex: 5, fontSize: '10px', fontWeight: '800', padding: '4px 10px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.9)', color: isLivePoseCamera ? '#15803D' : '#78716C', border: '1px solid rgba(217, 180, 130, 0.4)' }}>
+              {poseStatus}
+            </div>
 
             {/* Rep Counter Badge */}
             <div

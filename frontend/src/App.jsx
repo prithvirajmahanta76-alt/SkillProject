@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import {
   Activity,
   BarChart3,
@@ -16,23 +16,25 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import api from './services/api';
+import api, { API_BASE_URL } from './services/api';
 import { speakTextAloud, stopAudioPlayback } from './services/audioPlayer';
 import HospitalKiosk from './components/HospitalKiosk';
-import DeafMuteHub from './components/DeafMuteHub';
-import BlindAssistant from './components/BlindAssistant';
-import MotorHandsFree from './components/MotorHandsFree';
-import SosGrid from './components/SosGrid';
-import HospitalImpactRoi from './components/HospitalImpactRoi';
 import AbhaSmartCardModal from './components/AbhaSmartCardModal';
 import OpdSlipModal from './components/OpdSlipModal';
 import FloatingBilingualCaptions from './components/FloatingBilingualCaptions';
 import ErrorBoundary from './components/ErrorBoundary';
 import OfflineIndicator from './components/OfflineIndicator';
-import AmbientScribe from './components/AmbientScribe';
-import RehabDigitalTwin from './components/RehabDigitalTwin';
-import CivicLegalDesk from './components/CivicLegalDesk';
-import TacticalMeshTriage from './components/TacticalMeshTriage';
+
+// Lazy-load secondary modules for fast initial load & clean Vite chunking
+const DeafMuteHub = lazy(() => import('./components/DeafMuteHub'));
+const BlindAssistant = lazy(() => import('./components/BlindAssistant'));
+const MotorHandsFree = lazy(() => import('./components/MotorHandsFree'));
+const SosGrid = lazy(() => import('./components/SosGrid'));
+const HospitalImpactRoi = lazy(() => import('./components/HospitalImpactRoi'));
+const AmbientScribe = lazy(() => import('./components/AmbientScribe'));
+const RehabDigitalTwin = lazy(() => import('./components/RehabDigitalTwin'));
+const CivicLegalDesk = lazy(() => import('./components/CivicLegalDesk'));
+const TacticalMeshTriage = lazy(() => import('./components/TacticalMeshTriage'));
 
 const LANGUAGES = [
   { code: 'en-IN', name: 'English', native: 'English' },
@@ -220,11 +222,15 @@ export default function App() {
     }
   };
 
-  // Simulate Medicine Scan with DDI Checking
-  const handleScanMedicine = async () => {
+  // Medicine Scan (Live Webcam Snapshot / Uploaded Photo / Graceful Fallback) + DDI Check
+  const handleScanMedicine = async (capturedImageBase64 = null) => {
     setIsScanning(true);
     try {
-      const result = await api.scanMedicine('dummy_base64_data', selectedLanguage.split('-')[0]);
+      const payloadImage =
+        typeof capturedImageBase64 === 'string' && capturedImageBase64.length > 50
+          ? capturedImageBase64
+          : 'dummy_base64_data';
+      const result = await api.scanMedicine(payloadImage, selectedLanguage.split('-')[0]);
       setVisionResult(result);
 
       // Automatic Drug-Drug Interaction check against active regimen
@@ -328,17 +334,17 @@ export default function App() {
   }, []);
 
   const TABS = [
-    { id: 'kiosk', label: 'Hospital Kiosk', emoji: '🏥', icon: Activity },
-    { id: 'scribe', label: 'Ambient Scribe', emoji: '🎙️', icon: Stethoscope },
-    { id: 'rehab', label: 'Rehab Twin', emoji: '🦿', icon: HeartPulse },
-    { id: 'civic', label: 'Civic Rights', emoji: '⚖️', icon: Scale },
-    { id: 'disaster', label: 'Disaster Mesh', emoji: '🛰️', icon: Radio },
-    { id: 'deaf_hub', label: 'Deaf & Mute Hub', emoji: '🧏', icon: Hand },
-    { id: 'blind_mode', label: 'Blind Assistant', emoji: '🦯', icon: Eye },
-    { id: 'motor_mode', label: 'Motor Hands-Free', emoji: '♿', icon: UserCheck },
-    { id: 'sos_grid', label: '1-Tap SOS Grid', emoji: '🚨', icon: ShieldAlert },
-    { id: 'impact_stats', label: 'Impact & ROI', emoji: '📊', icon: BarChart3 },
-    { id: 'api_tester', label: 'API Tester', emoji: '🔌', icon: Terminal },
+    { id: 'kiosk', label: 'Hospital Kiosk', emoji: '🏥', icon: Activity, group: 'core' },
+    { id: 'deaf_hub', label: 'Deaf & Mute Hub', emoji: '🧏', icon: Hand, group: 'core' },
+    { id: 'blind_mode', label: 'Blind Assistant', emoji: '🦯', icon: Eye, group: 'core' },
+    { id: 'motor_mode', label: 'Motor Hands-Free', emoji: '♿', icon: UserCheck, group: 'core' },
+    { id: 'sos_grid', label: '1-Tap SOS Grid', emoji: '🚨', icon: ShieldAlert, group: 'core' },
+    { id: 'scribe', label: 'Ambient Scribe', emoji: '🎙️', icon: Stethoscope, group: 'clinical' },
+    { id: 'rehab', label: 'Rehab Twin', emoji: '🦿', icon: HeartPulse, group: 'clinical' },
+    { id: 'impact_stats', label: 'Impact & ROI', emoji: '📊', icon: BarChart3, group: 'clinical' },
+    { id: 'civic', label: 'Civic Rights', emoji: '⚖️', icon: Scale, group: 'extended' },
+    { id: 'disaster', label: 'Disaster Mesh', emoji: '🛰️', icon: Radio, group: 'extended' },
+    { id: 'api_tester', label: 'API Tester', emoji: '🔌', icon: Terminal, group: 'extended' },
   ];
 
   return (
@@ -445,40 +451,46 @@ export default function App() {
         <aside style={{ width: '74px', background: 'rgba(255, 255, 255, 0.65)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)', borderRight: '1px solid rgba(217, 180, 130, 0.4)', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '16px 0', gap: '6px', flexShrink: 0, overflowY: 'auto', overflowX: 'hidden', boxShadow: '2px 0 15px rgba(180, 83, 9, 0.03)' }}>
 
           {/* Nav Tab Pills */}
-          {TABS.map((tab) => {
+          {TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            const showGroupDivider = idx > 0 && tab.group !== TABS[idx - 1].group;
             return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                title={tab.label}
-                style={{
-                  width: '58px',
-                  minHeight: '58px',
-                  borderRadius: '16px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                  border: isActive ? '1px solid rgba(217, 119, 6, 0.4)' : '1px solid transparent',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                  position: 'relative',
-                  background: isActive
-                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(254, 243, 199, 0.9) 100%)'
-                    : 'transparent',
-                  animation: isActive ? 'tab-glow-gold 2.5s ease-in-out infinite' : 'none',
-                  color: isActive ? '#B45309' : '#78716C',
-                  padding: '8px 4px',
-                }}
-              >
-                <Icon size={21} />
-                <span style={{ fontSize: '9px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'center', lineHeight: 1.2, color: isActive ? '#92400E' : '#78716C' }}>
-                  {tab.emoji}
-                </span>
-              </button>
+              <React.Fragment key={tab.id}>
+                {showGroupDivider && (
+                  <div style={{ width: '36px', height: '1px', background: 'rgba(217, 180, 130, 0.45)', margin: '4px 0', flexShrink: 0 }} />
+                )}
+                <button
+                  onClick={() => setActiveTab(tab.id)}
+                  title={tab.label}
+                  style={{
+                    width: '58px',
+                    minHeight: '54px',
+                    borderRadius: '16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '4px',
+                    border: isActive ? '1px solid rgba(217, 119, 6, 0.4)' : '1px solid transparent',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                    position: 'relative',
+                    background: isActive
+                      ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(254, 243, 199, 0.9) 100%)'
+                      : 'transparent',
+                    animation: isActive ? 'tab-glow-gold 2.5s ease-in-out infinite' : 'none',
+                    color: isActive ? '#B45309' : '#78716C',
+                    padding: '6px 4px',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icon size={20} />
+                  <span style={{ fontSize: '9px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'center', lineHeight: 1.2, color: isActive ? '#92400E' : '#78716C' }}>
+                    {tab.emoji}
+                  </span>
+                </button>
+              </React.Fragment>
             );
           })}
 
@@ -519,6 +531,13 @@ export default function App() {
         {/* Main Content Area — Golden Cream Glassmorphism Canvas */}
         <main style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'radial-gradient(ellipse at 15% 15%, rgba(245, 158, 11, 0.08) 0%, transparent 60%), radial-gradient(ellipse at 85% 85%, rgba(180, 83, 9, 0.06) 0%, transparent 60%), linear-gradient(135deg, #FAF6ED 0%, #F5ECE0 50%, #EFE4D4 100%)' }}>
           <ErrorBoundary onReset={() => setActiveTab('kiosk')}>
+          <Suspense
+            fallback={
+              <div style={{ padding: '48px', textAlign: 'center', background: 'rgba(255, 255, 255, 0.72)', borderRadius: '20px', border: '1px solid rgba(217, 180, 130, 0.4)', color: '#B45309', fontWeight: '800', fontSize: '14px' }}>
+                Loading clinical module...
+              </div>
+            }
+          >
 
           {/* TAB 1: DUAL-SCREEN HOSPITAL KIOSK (PHASE 1) */}
           {activeTab === 'kiosk' && (
@@ -634,12 +653,12 @@ export default function App() {
 
           {/* TAB 6: API CONTRACT TESTER */}
           {activeTab === 'api_tester' && (
-            <div style={{ backgroundColor: 'var(--bg-secondary)', borderRadius: '16px', border: '1px solid var(--border)', padding: '28px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '8px', color: 'var(--accent-cyan)' }}>
+            <div style={{ background: 'rgba(255, 255, 255, 0.78)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', borderRadius: '20px', border: '1px solid rgba(217, 180, 130, 0.45)', padding: '28px', boxShadow: '0 12px 30px rgba(180, 83, 9, 0.06)' }}>
+              <h2 style={{ fontSize: '20px', fontWeight: '900', marginBottom: '8px', color: '#B45309' }}>
                 🔌 FastAPI Live JSON Contract Verifier
               </h2>
-              <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '20px' }}>
-                Test any of the 6 backend stub endpoints directly against <code>http://localhost:8000/api</code>.
+              <p style={{ fontSize: '13px', color: '#78716C', marginBottom: '20px' }}>
+                Verify all 12 backend endpoints live against the active FastAPI router (<code>{API_BASE_URL}</code>).
               </p>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '20px' }}>
@@ -656,51 +675,58 @@ export default function App() {
                   { id: 'rehab_exercises', label: 'GET /rehab/exercises' },
                   { id: 'civic_grievance', label: 'POST /civic/analyze-grievance' },
                   { id: 'disaster_mesh', label: 'GET /disaster/mesh-nodes' },
-                ].map((ep) => (
-                  <button
-                    key={ep.id}
-                    onClick={() => setTestEndpoint(ep.id)}
-                    style={{
-                      padding: '8px 14px',
-                      borderRadius: '8px',
-                      fontSize: '13px',
-                      backgroundColor: testEndpoint === ep.id ? 'var(--accent-cyan)' : 'var(--bg-primary)',
-                      color: testEndpoint === ep.id ? '#000' : 'var(--text-primary)',
-                      border: '1px solid ' + (testEndpoint === ep.id ? 'var(--accent-cyan)' : 'var(--border)'),
-                      fontWeight: testEndpoint === ep.id ? 'bold' : 'normal',
-                    }}
-                  >
-                    {ep.label}
-                  </button>
-                ))}
+                ].map((ep) => {
+                  const selected = testEndpoint === ep.id;
+                  return (
+                    <button
+                      key={ep.id}
+                      onClick={() => setTestEndpoint(ep.id)}
+                      style={{
+                        padding: '8px 14px',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        background: selected ? 'linear-gradient(135deg, #B45309, #D97706)' : 'rgba(255, 255, 255, 0.85)',
+                        color: selected ? '#FFFFFF' : '#57534E',
+                        border: selected ? '1px solid #B45309' : '1px solid rgba(217, 180, 130, 0.4)',
+                        fontWeight: selected ? '800' : '600',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {ep.label}
+                    </button>
+                  );
+                })}
               </div>
 
               <button
                 onClick={handleRunApiTest}
                 disabled={apiLoading}
                 style={{
-                  padding: '12px 24px',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--accent-yellow)',
-                  color: '#000',
-                  fontWeight: 'bold',
-                  fontSize: '14px',
+                  padding: '11px 22px',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, #15803D, #16A34A)',
+                  color: '#FFFFFF',
+                  fontWeight: '800',
+                  fontSize: '13px',
                   marginBottom: '20px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
+                  border: 'none',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 12px rgba(21, 128, 61, 0.25)',
                 }}
               >
                 <RefreshCw size={16} /> {apiLoading ? 'Querying API...' : `Execute ${testEndpoint}`}
               </button>
 
               {/* Response Viewer */}
-              <div style={{ padding: '16px', borderRadius: '12px', backgroundColor: '#090d16', border: '1px solid var(--border)', fontFamily: 'var(--font-mono)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
+              <div style={{ padding: '16px', borderRadius: '14px', backgroundColor: '#1C1917', border: '1px solid rgba(217, 180, 130, 0.35)', fontFamily: 'monospace' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '12px', color: '#D6D3D1' }}>
                   <span>Response Payload (JSON)</span>
-                  <span>Status: 200 OK (Contract Verified)</span>
+                  <span style={{ color: '#4ADE80', fontWeight: '700' }}>Contract Verifier Ready</span>
                 </div>
-                <pre style={{ color: '#38bdf8', fontSize: '13px', overflowX: 'auto', maxHeight: '380px' }}>
+                <pre style={{ color: '#FDE68A', fontSize: '12px', overflowX: 'auto', maxHeight: '380px', margin: 0 }}>
                   {apiResponseJson
                     ? JSON.stringify(apiResponseJson, null, 2)
                     : '// Click "Execute" to inspect the JSON response schema for ' + testEndpoint}
@@ -708,6 +734,7 @@ export default function App() {
               </div>
             </div>
           )}
+          </Suspense>
           </ErrorBoundary>
         </main>
       </div>

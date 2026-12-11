@@ -1,0 +1,171 @@
+import asyncio
+import pytest
+from httpx import AsyncClient, ASGITransport
+
+from app.main import app
+from app.ml.train_model import ISL_PROTOTYPES, _build_prototype
+from app.ml.vocabulary import GLOSS_LIST
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+async def _req(method: str, path: str, **kwargs):
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        return await client.request(method, path, **kwargs)
+
+
+def test_health_and_readiness():
+    r_health = _run(_req("GET", "/health"))
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "healthy"
+
+    r_ready = _run(_req("GET", "/ready"))
+    assert r_ready.status_code == 200
+    assert r_ready.json()["database"] == "connected"
+
+
+def test_isl_25_vocabulary_and_separable_predictions():
+    r_vocab = _run(_req("GET", "/api/gesture/vocabulary"))
+    assert r_vocab.status_code == 200
+    assert r_vocab.json()["total_signs"] == 25
+
+    # Verify previously colliding signs now predict distinctly
+    for sign in ["PAIN", "YES", "INJECTION", "HELP", "BLOOD", "HOSPITAL", "FAMILY"]:
+        assert sign in GLOSS_LIST
+        coords = _build_prototype(ISL_PROTOTYPES[sign]).tolist()
+        resp = _run(_req("POST", "/api/gesture/predict", json={"raw_coordinates": coords}))
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["sign"] == sign, f"Expected {sign}, got {body['sign']}"
+        assert body["is_confident"] is True
+
+
+def test_translate_odia_and_allergy_guard():
+    resp = _run(
+        _req(
+            "POST",
+            "/api/translate/synthesize",
+            json={
+                "tokens": ["I", "PAIN", "STOMACH"],
+                "target_language": "or",
+                "patient_id": "PAT-9842",
+                "doctor_prescribed_drug": "Amoxicillin 500mg",
+            },
+        )
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["clinical_safety_alert"]["has_allergy_conflict"] is True
+    assert data["clinical_safety_alert"]["allergen_detected"] == "Amoxicillin"
+    assert len(data["translated_text"]) > 0
+
+
+def test_ambient_scribe_dynamic_firewall():
+    resp = _run(
+        _req(
+            "POST",
+            "/api/scribe/transcribe-audit",
+            json={
+                "raw_transcript": "Doctor: Patient reports high fever and persistent cough. Prescribe Dolo 650 twice daily.",
+                "prescribed_drugs": ["Paracetamol 650mg", "Ibuprofen 400mg"],
+            },
+        )
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "Fever" in data["soap_assessment"]
+    verified = [d["drug"] for d in data["verified_drugs"]]
+    flagged = [d["drug"] for d in data["flagged_drugs"]]
+    assert "Paracetamol 650mg" in verified
+    assert "Ibuprofen 400mg" in flagged
+    assert data["hallucination_detected"] is True
+
+
+def test_rehab_3d_pose_biomechanics():
+    # Construct 33 landmarks where indices 24 (hip), 12 (shoulder), 14 (elbow) form an exact 90-degree angle
+    landmarks = [{"x": 0.5, "y": 0.5, "z": 0.0} for _ in range(33)]
+    landmarks[24] = {"x": 0.5, "y": 0.8, "z": 0.0}  # hip below shoulder
+    landmarks[12] = {"x": 0.5, "y": 0.4, "z": 0.0}  # shoulder vertex
+    landmarks[14] = {"x": 0.9, "y": 0.4, "z": 0.0}  # elbow extended horizontally
+
+    resp = _run(
+        _req(
+            "POST",
+            "/api/rehab/evaluate-pose",
+            json={
+                "exercise_id": "SHOULDER_ABDUCTION_RIGHT",
+                "landmarks": landmarks,
+                "target_angle": 90.0,
+                "current_reps": 2,
+            },
+        )
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert 88.0 <= data["measured_angle"] <= 92.0
+    assert data["is_target_achieved"] is True
+    assert data["new_reps"] == 3
+
+
+def test_civic_and_disaster_endpoints():
+    r_civic = _run(
+        _req(
+            "POST",
+            "/api/civic/analyze-grievance",
+            json={"raw_speech_text": "Hospital denied cashless PM-JAY card and demanded deposit."},
+        )
+    )
+    assert r_civic.status_code == 200
+    assert r_civic.json()["grievance_category"] == "AYUSHMAN_DENIAL"
+
+    r_red = _run(
+        _req(
+            "POST",
+            "/api/disaster/evaluate-triage",
+            json={
+                "casualty_tag": "Casualty-Test",
+                "can_walk": False,
+                "spontaneous_breathing": True,
+                "respiratory_rate": 36,
+                "radial_pulse_present": True,
+                "follows_simple_commands": True,
+            },
+        )
+    )
+    assert r_red.status_code == 200
+    assert r_red.json()["triage_color"] == "RED_IMMEDIATE"
+
+    r_green = _run(
+        _req(
+            "POST",
+            "/api/disaster/evaluate-triage",
+            json={"casualty_tag": "Walking-Test", "can_walk": True},
+        )
+    )
+    assert r_green.status_code == 200
+    assert r_green.json()["triage_color"] == "GREEN_MINOR"
+
+
+def test_seeded_consultation_and_speech_tts_flag():
+    r_slip = _run(_req("GET", "/api/consultation/slip/OPD-CIVIL-1794156577"))
+    assert r_slip.status_code == 200
+    assert r_slip.json()["consultation_id"] == "OPD-CIVIL-1794156577"
+    assert r_slip.json()["abha_id"] == "91-4829-1039-4820"
+
+    r_tts = _run(
+        _req(
+            "POST",
+            "/api/speech/tts",
+            json={"text": "ନମସ୍କାର", "language": "or-IN"},
+        )
+    )
+    assert r_tts.status_code == 200
+    assert "is_live_audio" in r_tts.json()

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   Mic,
   MicOff,
@@ -10,35 +10,41 @@ import {
   Stethoscope,
   CheckCircle2,
   Activity,
+  RefreshCw,
 } from 'lucide-react';
 import api from '../services/api';
+
+const DEFAULT_TRANSCRIPT =
+  "Doctor: Where is the pain located? Patient: Severe stomach pain since two days with nausea after meals. Doctor: Let's prescribe Pantoprazole 40mg before breakfast and Drotikind-M for spasm. Avoid Amoxicillin due to penicillin allergy.";
+
+const DEFAULT_CANDIDATE_DRUGS = 'Pantocid 40, Drotikind-M, Amoxicillin 500mg';
 
 const INITIAL_AUDIT = {
   consultation_id: 'OPD-CIVIL-1794156577',
   patient_id: 'PAT-9842',
   doctor_name: 'Dr. Anjali Mishra',
   soap_subjective:
-    'Patient reports sharp epigastric pain radiating to lower abdomen for 48 hours. Mild nausea present, aggravated after spicy meals.',
+    'Chief complaints extracted from ambient speech: Acute Gastritis / Abdominal Pain, Nausea & GI Upset.',
   soap_objective:
-    'Abdomen soft, tenderness localized at epigastrium. No rebound tenderness. Vitals: BP 124/82, HR 76 bpm, SpO2 98%.',
+    'Observed vitals: BP 124/82 mmHg, HR 76 bpm, SpO2 98% RA. Clinical findings aligned with spoken physical exam dialogue.',
   soap_assessment:
-    'Acute gastritis with functional dyspepsia (ICD-10 R10.9). Documented Penicillin allergy confirmed.',
+    'Acute gastritis with functional dyspepsia (ICD-10 R10.9). Documented Penicillin sensitivity flagged (ICD-10 Z88.0).',
   soap_plan:
-    '1. Tab Pantocid 40mg OD before breakfast x 5 days.\n2. Tab Drotikind-M SOS.\n3. Ultrasound Whole Abdomen if symptoms persist.',
+    '1. Pantocid 40 — Verified in spoken consultation (@00:38).\n2. Drotikind-M — Verified in spoken consultation (@00:46).',
   verified_drugs: [
     {
-      drug: 'Pantocid 40 (Pantoprazole 40mg)',
+      drug: 'Pantocid 40',
       spoken_timestamp: '00:38',
-      confidence: 0.99,
+      confidence: 0.98,
       status: 'VERIFIED_SPOKEN',
-      reason: "Verbatim acoustic match ('pantoprazole') confirmed in doctor audio.",
+      reason: "Verbatim acoustic match ('pantoprazole') confirmed in spoken consultation.",
     },
     {
-      drug: 'Drotikind-M (Drotaverine + Mefenamic)',
+      drug: 'Drotikind-M',
       spoken_timestamp: '00:46',
       confidence: 0.98,
       status: 'VERIFIED_SPOKEN',
-      reason: "Verbatim acoustic match ('drotikind') confirmed in doctor audio.",
+      reason: "Verbatim acoustic match ('drotikind') confirmed in spoken consultation.",
     },
   ],
   flagged_drugs: [
@@ -47,45 +53,155 @@ const INITIAL_AUDIT = {
       spoken_timestamp: '00:52',
       confidence: 0.99,
       status: 'CONTRAINDICATED_ALLERGY',
-      reason: "Doctor explicitly stated to AVOID this drug due to patient's Penicillin allergy.",
+      reason: "Contraindication / avoidance context detected near 'amoxicillin' in transcript.",
     },
   ],
-  audit_score: 100.0,
-  hallucination_detected: false,
-  audit_verdict: 'AUDIT PASSED (100% Spoken Acoustic Ground-Truth Verified)',
+  audit_score: 66.7,
+  hallucination_detected: true,
+  audit_verdict: 'SAFETY WARNING: 1 unverified/contraindicated drug(s) intercepted by firewall.',
   verification_hash: 'SB-AUDIT-98F4A21C00',
   created_at: new Date().toISOString(),
 };
 
 export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
   const [isRecording, setIsRecording] = useState(false);
+  const [isAuditing, setIsAuditing] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState(DEFAULT_TRANSCRIPT);
+  const [candidateDrugsInput, setCandidateDrugsInput] = useState(DEFAULT_CANDIDATE_DRUGS);
+  const [micBars, setMicBars] = useState(() => new Array(18).fill(18));
+  const [speechStatus, setSpeechStatus] = useState('Web Speech STT + Real Mic Analyser Ready');
   const [auditData, setAuditData] = useState(INITIAL_AUDIT);
   const [selectedConsultId] = useState('OPD-CIVIL-1794156577');
-  const [activeTab, setActiveTab] = useState('soap'); // 'soap' | 'firewall'
+  const [activeTab, setActiveTab] = useState('soap');
 
-  const loadAmbientAudit = useCallback(async () => {
-    try {
-      const res = await api.transcribeAndAuditConsultation(
-        selectedConsultId,
-        'PAT-9842',
-        'Dr. Anjali Mishra'
-      );
-      setAuditData(res);
-    } catch (err) {
-      console.warn('Ambient audit fallback:', err);
+  const recognitionRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const streamRef = useRef(null);
+  const rafRef = useRef(null);
+
+  const stopAudioCapture = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Ignore stop errors
+      }
+      recognitionRef.current = null;
     }
-  }, [selectedConsultId]);
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setMicBars(new Array(18).fill(18));
+  }, []);
 
-  const toggleRecording = () => {
-    if (!isRecording) {
-      setIsRecording(true);
-      // Auto-stop after 4 seconds and re-audit
-      setTimeout(() => {
-        setIsRecording(false);
-        loadAmbientAudit();
-      }, 4000);
-    } else {
+  useEffect(() => {
+    return () => {
+      stopAudioCapture();
+    };
+  }, [stopAudioCapture]);
+
+  const runDynamicAudit = useCallback(
+    async (transcriptOverride = null) => {
+      setIsAuditing(true);
+      const textToAudit = transcriptOverride !== null ? transcriptOverride : liveTranscript;
+      const drugsList = candidateDrugsInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      try {
+        const res = await api.transcribeAndAuditConsultation(
+          selectedConsultId,
+          'PAT-9842',
+          'Dr. Anjali Mishra',
+          textToAudit,
+          null,
+          drugsList.length > 0 ? drugsList : ['Pantocid 40']
+        );
+        setAuditData(res);
+      } catch (err) {
+        console.warn('Ambient audit fallback:', err);
+      } finally {
+        setIsAuditing(false);
+      }
+    },
+    [selectedConsultId, liveTranscript, candidateDrugsInput]
+  );
+
+  const toggleRecording = async () => {
+    if (isRecording) {
+      stopAudioCapture();
       setIsRecording(false);
+      setSpeechStatus('Capture stopped — running acoustic firewall audit...');
+      await runDynamicAudit();
+      setSpeechStatus('Audit completed from spoken transcript');
+      return;
+    }
+
+    setIsRecording(true);
+    setSpeechStatus('Listening via Microphone...');
+
+    // 1. Live Web Audio API Waveform Metering
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+
+      const updateBars = () => {
+        analyser.getByteFrequencyData(freqData);
+        const bars = [];
+        for (let i = 0; i < 18; i++) {
+          const val = freqData[i % freqData.length] || 0;
+          bars.push(Math.max(15, Math.min(100, Math.round((val / 255) * 100))));
+        }
+        setMicBars(bars);
+        rafRef.current = requestAnimationFrame(updateBars);
+      };
+      rafRef.current = requestAnimationFrame(updateBars);
+    } catch {
+      setSpeechStatus('Mic hardware unavailable — edit transcript below & click Audit.');
+    }
+
+    // 2. Browser SpeechRecognition (Live STT)
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRec) {
+      const recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-IN';
+      recognition.onresult = (event) => {
+        let finalSeg = '';
+        for (let i = 0; i < event.results.length; i++) {
+          finalSeg += event.results[i][0].transcript + ' ';
+        }
+        if (finalSeg.trim()) {
+          setLiveTranscript(finalSeg.trim());
+        }
+      };
+      recognition.onerror = () => {
+        setSpeechStatus('Speech API paused — you can edit transcript directly and audit.');
+      };
+      try {
+        recognition.start();
+        recognitionRef.current = recognition;
+      } catch {
+        // Ignore start errors
+      }
     }
   };
 
@@ -124,7 +240,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
             <Stethoscope size={26} />
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <h2 style={{ fontSize: '20px', fontWeight: '900', color: '#1C1917', margin: 0 }}>
                 SilentAudit — Ambient Clinical Scribe & Fraud Firewall
               </h2>
@@ -139,17 +255,17 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                   border: '1px solid rgba(21, 128, 61, 0.3)',
                 }}
               >
-                Zero-Hallucination Verified
+                Live Acoustic Verification
               </span>
             </div>
             <p style={{ fontSize: '13px', color: '#78716C', margin: '4px 0 0 0' }}>
-              Continuous acoustic diarization converting doctor-patient speech into structured SOAP notes with strict acoustic ground-truth verification.
+              Real-time speech capture + SOAP synthesis with strict acoustic ground-truth firewall against hallucinated prescriptions.
             </p>
           </div>
         </div>
 
         {/* Live Mic Action */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <button
             onClick={toggleRecording}
             style={{
@@ -174,14 +290,14 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
             }}
           >
             {isRecording ? <MicOff size={18} /> : <Mic size={18} />}
-            {isRecording ? 'Listening & Auditing Audio...' : 'Start Ambient Consultation'}
+            {isRecording ? 'Stop & Run Firewall Audit' : 'Start Live Mic Consultation'}
           </button>
         </div>
       </div>
 
       {/* Main Grid: 2 Columns */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-        {/* Left Column: Dual Channel Acoustic Stream & Verbatim Diarization */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '20px' }}>
+        {/* Left Column: Real Mic Waveform + Editable Live Speech Transcript */}
         <div
           style={{
             background: 'rgba(255, 255, 255, 0.75)',
@@ -191,7 +307,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
             padding: '20px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '16px',
+            gap: '14px',
             boxShadow: '0 8px 24px rgba(180, 83, 9, 0.04)',
           }}
         >
@@ -199,7 +315,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Activity size={18} color="#B45309" />
               <h3 style={{ fontSize: '15px', fontWeight: '800', color: '#1C1917', margin: 0 }}>
-                Dual-Channel Acoustic Diarization Stream
+                Live Acoustic Stream & Transcript
               </h3>
             </div>
             <span
@@ -221,134 +337,112 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                   animation: isRecording ? 'pulse-live 1s infinite' : 'none',
                 }}
               />
-              {isRecording ? 'STREAMING 16kHz' : 'STATIONARY READY'}
+              {isRecording ? 'LIVE MIC ACTIVE' : 'READY'}
             </span>
           </div>
 
-          {/* Dual Waveform Visualizer */}
+          {/* Live Microphone FFT Equalizer */}
           <div
             style={{
-              padding: '14px',
+              padding: '12px 14px',
               borderRadius: '14px',
               background: 'rgba(28, 25, 23, 0.04)',
               border: '1px solid rgba(217, 180, 130, 0.3)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '10px',
+              gap: '8px',
             }}
           >
-            {/* Channel 1: Doctor */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontSize: '11px', fontWeight: '800', color: '#B45309', width: '70px' }}>
-                DOCTOR:
+              <span style={{ fontSize: '11px', fontWeight: '800', color: '#B45309', width: '74px' }}>
+                MIC INPUT:
               </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flex: 1, height: '24px' }}>
-                {[30, 60, 90, 45, 75, 100, 80, 50, 65, 85, 40, 70, 95, 60, 40, 80, 55, 30].map(
-                  (val, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        flex: 1,
-                        background: '#B45309',
-                        borderRadius: '2px',
-                        height: isRecording ? `${val}%` : '20%',
-                        transition: 'height 0.2s ease',
-                      }}
-                    />
-                  )
-                )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flex: 1, height: '26px' }}>
+                {micBars.map((val, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      flex: 1,
+                      background: isRecording ? '#DC2626' : '#B45309',
+                      borderRadius: '2px',
+                      height: `${val}%`,
+                      transition: 'height 0.08s ease',
+                    }}
+                  />
+                ))}
               </div>
             </div>
-
-            {/* Channel 2: Patient */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontSize: '11px', fontWeight: '800', color: '#0F766E', width: '70px' }}>
-                PATIENT:
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flex: 1, height: '24px' }}>
-                {[20, 40, 60, 30, 80, 50, 70, 90, 40, 60, 80, 30, 50, 70, 40, 60, 30, 20].map(
-                  (val, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        flex: 1,
-                        background: '#0F766E',
-                        borderRadius: '2px',
-                        height: isRecording ? `${val}%` : '15%',
-                        transition: 'height 0.2s ease',
-                      }}
-                    />
-                  )
-                )}
-              </div>
-            </div>
+            <div style={{ fontSize: '11px', color: '#78716C', fontWeight: '600' }}>{speechStatus}</div>
           </div>
 
-          {/* Verbatim Consultation Transcript */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '360px', overflowY: 'auto' }}>
-            <div
+          {/* Editable Spoken Dialogue Input */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', textTransform: 'uppercase' }}>
+              Spoken / Live Transcript (Speak or Edit to Test Dynamic Parsing)
+            </label>
+            <textarea
+              value={liveTranscript}
+              onChange={(e) => setLiveTranscript(e.target.value)}
+              rows={5}
               style={{
-                padding: '12px 14px',
+                width: '100%',
+                padding: '12px',
                 borderRadius: '12px',
-                background: 'rgba(245, 158, 11, 0.08)',
-                borderLeft: '4px solid #B45309',
+                background: 'rgba(255, 255, 255, 0.92)',
+                border: '1px solid rgba(217, 180, 130, 0.45)',
+                fontSize: '12px',
+                color: '#1C1917',
+                fontFamily: 'inherit',
+                lineHeight: 1.5,
+                resize: 'vertical',
               }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#B45309' }}>
-                  Dr. Anjali Mishra (General Medicine)
-                </span>
-                <span style={{ fontSize: '10px', color: '#78716C', fontVariantNumeric: 'tabular-nums' }}>
-                  00:12
-                </span>
-              </div>
-              <p style={{ fontSize: '12px', color: '#1C1917', margin: 0, lineHeight: 1.4 }}>
-                "Good morning Rahul. Where is the pain located, and for how many days have you been feeling this?"
-              </p>
-            </div>
-
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: '12px',
-                background: 'rgba(15, 118, 110, 0.08)',
-                borderLeft: '4px solid #0F766E',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#0F766E' }}>
-                  Rahul Sahoo (Patient ISL Translated)
-                </span>
-                <span style={{ fontSize: '10px', color: '#78716C', fontVariantNumeric: 'tabular-nums' }}>
-                  00:24
-                </span>
-              </div>
-              <p style={{ fontSize: '12px', color: '#1C1917', margin: 0, lineHeight: 1.4 }}>
-                [Signs: I - PAIN - STOMACH - TWO DAYS] "Doctor, I am experiencing severe stomach pain since the last two days. It hurts more after food."
-              </p>
-            </div>
-
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: '12px',
-                background: 'rgba(245, 158, 11, 0.08)',
-                borderLeft: '4px solid #B45309',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#B45309' }}>
-                  Dr. Anjali Mishra (General Medicine)
-                </span>
-                <span style={{ fontSize: '10px', color: '#78716C', fontVariantNumeric: 'tabular-nums' }}>
-                  00:38
-                </span>
-              </div>
-              <p style={{ fontSize: '12px', color: '#1C1917', margin: 0, lineHeight: 1.4 }}>
-                "I will prescribe <strong>Pantoprazole 40mg (Pantocid)</strong> once daily before breakfast. If spasmodic colic occurs, take <strong>Drotikind-M</strong>. We will avoid Amoxicillin due to your Penicillin allergy."
-              </p>
-            </div>
+            />
           </div>
+
+          {/* Candidate Rx Drugs to Verify Against Spoken Audio */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', textTransform: 'uppercase' }}>
+              Generated Rx Drugs to Verify (Try adding an unspoken drug like Ibuprofen)
+            </label>
+            <input
+              type="text"
+              value={candidateDrugsInput}
+              onChange={(e) => setCandidateDrugsInput(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'rgba(255, 255, 255, 0.92)',
+                border: '1px solid rgba(217, 180, 130, 0.45)',
+                fontSize: '12px',
+                fontWeight: '700',
+                color: '#1C1917',
+              }}
+            />
+          </div>
+
+          <button
+            onClick={() => runDynamicAudit()}
+            disabled={isAuditing}
+            style={{
+              padding: '11px 16px',
+              borderRadius: '12px',
+              background: 'linear-gradient(135deg, #0F766E, #14B8A6)',
+              color: '#FFFFFF',
+              fontWeight: '800',
+              fontSize: '13px',
+              border: 'none',
+              cursor: isAuditing ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 12px rgba(15, 118, 110, 0.25)',
+            }}
+          >
+            <RefreshCw size={15} className={isAuditing ? 'animate-spin' : ''} />
+            {isAuditing ? 'Running SOAP & Firewall Audit...' : 'Generate Dynamic SOAP & Audit Rx'}
+          </button>
         </div>
 
         {/* Right Column: SOAP Notes & Hallucination Firewall Guard */}
@@ -412,7 +506,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
           {/* TAB 1: Structured SOAP Notes */}
           {activeTab === 'soap' && auditData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {/* Subjective */}
               <div
                 style={{
                   padding: '12px 14px',
@@ -429,7 +522,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </div>
               </div>
 
-              {/* Objective */}
               <div
                 style={{
                   padding: '12px 14px',
@@ -446,7 +538,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </div>
               </div>
 
-              {/* Assessment */}
               <div
                 style={{
                   padding: '12px 14px',
@@ -463,7 +554,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </div>
               </div>
 
-              {/* Plan */}
               <div
                 style={{
                   padding: '12px 14px',
@@ -473,7 +563,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 }}
               >
                 <div style={{ fontSize: '11px', fontWeight: '800', color: '#15803D', textTransform: 'uppercase', marginBottom: '4px' }}>
-                  [P] Plan (Rx Regimen & Interventions)
+                  [P] Plan (Verified Rx Regimen)
                 </div>
                 <pre
                   style={{
@@ -489,7 +579,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </pre>
               </div>
 
-              {/* Audio Playback of Clinical Note */}
               <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
                 <button
                   onClick={() =>
@@ -523,26 +612,29 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
           {/* TAB 2: Hallucination Firewall & Fraud Audit */}
           {activeTab === 'firewall' && auditData && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {/* Score Meter */}
               <div
                 style={{
                   padding: '16px',
                   borderRadius: '14px',
-                  background: 'linear-gradient(135deg, rgba(21, 128, 61, 0.12) 0%, rgba(240, 253, 244, 0.8) 100%)',
-                  border: '1px solid rgba(21, 128, 61, 0.35)',
+                  background: auditData.hallucination_detected
+                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(254, 243, 199, 0.85) 100%)'
+                    : 'linear-gradient(135deg, rgba(21, 128, 61, 0.12) 0%, rgba(240, 253, 244, 0.8) 100%)',
+                  border: auditData.hallucination_detected
+                    ? '1px solid rgba(217, 119, 6, 0.45)'
+                    : '1px solid rgba(21, 128, 61, 0.35)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                 }}
               >
                 <div>
-                  <div style={{ fontSize: '11px', fontWeight: '800', color: '#15803D', textTransform: 'uppercase' }}>
+                  <div style={{ fontSize: '11px', fontWeight: '800', color: auditData.hallucination_detected ? '#B45309' : '#15803D', textTransform: 'uppercase' }}>
                     Acoustic Ground-Truth Score
                   </div>
-                  <div style={{ fontSize: '24px', fontWeight: '900', color: '#15803D', marginTop: '2px' }}>
+                  <div style={{ fontSize: '24px', fontWeight: '900', color: auditData.hallucination_detected ? '#B45309' : '#15803D', marginTop: '2px' }}>
                     {auditData.audit_score}% VERIFIED
                   </div>
-                  <div style={{ fontSize: '11px', color: '#166534', marginTop: '4px' }}>
+                  <div style={{ fontSize: '11px', color: '#57534E', marginTop: '4px' }}>
                     {auditData.audit_verdict}
                   </div>
                 </div>
@@ -551,7 +643,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                     width: '44px',
                     height: '44px',
                     borderRadius: '50%',
-                    background: '#15803D',
+                    background: auditData.hallucination_detected ? '#D97706' : '#15803D',
                     color: '#FFFFFF',
                     display: 'flex',
                     alignItems: 'center',
@@ -562,7 +654,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </div>
               </div>
 
-              {/* Verified Medications */}
               <div>
                 <div style={{ fontSize: '12px', fontWeight: '800', color: '#1C1917', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <CheckCircle2 size={15} color="#15803D" /> Spoken & Acoustically Validated Drugs ({auditData.verified_drugs.length})
@@ -598,7 +689,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </div>
               </div>
 
-              {/* Flagged or Contraindicated Drugs */}
               {auditData.flagged_drugs.length > 0 && (
                 <div>
                   <div style={{ fontSize: '12px', fontWeight: '800', color: '#DC2626', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -631,7 +721,6 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
                 </div>
               )}
 
-              {/* Cryptographic Verification Hash */}
               <div
                 style={{
                   fontSize: '11px',
