@@ -64,9 +64,9 @@ def run_startup_diagnostics():
     except Exception as exc:
         db_status = f"{YELLOW}WARNING ({exc}){RESET}"
 
-    # 3. Gemini 1.5 Clinical Grammar & OCR Engine
+    # 3. Gemini Clinical Grammar & OCR Engine
     if settings.GEMINI_API_KEY and len(settings.GEMINI_API_KEY) > 10:
-        gemini_status = f"{GREEN}ONLINE (Gemini 1.5 Flash Connected){RESET}"
+        gemini_status = f"{GREEN}ONLINE ({settings.GEMINI_MODEL} Connected){RESET}"
     else:
         gemini_status = f"{YELLOW}STANDALONE (40-Template Clinical Lexicon & NLEM Matrix Active){RESET}"
 

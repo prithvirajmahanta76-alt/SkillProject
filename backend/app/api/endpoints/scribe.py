@@ -89,7 +89,7 @@ def _extract_soap_with_gemini(raw_text: str, prescribed_drugs: List[str]) -> Opt
         return None
     try:
         genai.configure(api_key=settings.GEMINI_API_KEY)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(settings.GEMINI_MODEL)
         prompt = f"""You are a clinical medical scribe. Parse the following real doctor-patient transcript into concise SOAP fields.
 Transcript: "{raw_text}"
 Candidate prescribed drugs: {prescribed_drugs}

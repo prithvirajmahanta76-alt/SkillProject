@@ -221,7 +221,7 @@ def _synthesize_with_gemini(tokens: List[str], target_language: str, medical_con
 
     try:
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(settings.GEMINI_MODEL)
         lang_names = {"hi": "Hindi (हिन्दी)", "or": "Odia (ଓଡ଼ିଆ)", "te": "Telugu (తెలుగు)", "en": "English"}
         target_name = lang_names.get(target_language, "Hindi (हिन्दी)")
 
@@ -274,7 +274,7 @@ def _text_to_gloss_with_gemini(text: str, source_language: str) -> Optional[dict
 
     try:
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(settings.GEMINI_MODEL)
         prompt = f"""You are the SignBridge Universal ISL Tokenizer.
 A doctor spoke or typed: "{text}"
 Source Language: {source_language}

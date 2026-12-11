@@ -204,7 +204,7 @@ def _scan_medicine_with_gemini(image_base64: str, preferred_language: str) -> Op
     try:
         mime_type, raw_bytes = _clean_base64(image_base64)
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(settings.GEMINI_MODEL)
 
         prompt = f"""You are the SignBridge Universal Medicine Scanner designed for blind and visually impaired patients in India.
 Analyze this medicine packaging / strip / prescription.
@@ -248,7 +248,7 @@ def _scan_signboard_with_gemini(image_base64: str, preferred_language: str) -> O
     try:
         mime_type, raw_bytes = _clean_base64(image_base64)
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel(settings.GEMINI_MODEL)
 
         prompt = f"""You are the SignBridge Universal Hospital Navigation Scanner for blind and elderly patients.
 Analyze this image of a hospital corridor, door, or directional signboard.
