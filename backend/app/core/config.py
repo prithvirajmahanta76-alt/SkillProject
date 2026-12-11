@@ -73,6 +73,8 @@ class Settings(BaseModel):
     # AI & Clinical ML Gating
     GEMINI_API_KEY: str = Field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     GEMINI_MODEL: str = Field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    FEATHERLESS_API_KEY: str = Field(default_factory=lambda: os.getenv("FEATHERLESS_API_KEY", ""))
+    FEATHERLESS_MODEL: str = Field(default_factory=lambda: os.getenv("FEATHERLESS_MODEL", "Qwen/Qwen2.5-72B-Instruct"))
     FIREBASE_CONFIG: str = Field(default_factory=lambda: os.getenv("FIREBASE_CONFIG", "{}"))
     CONFIDENCE_THRESHOLD: float = 0.60
     MAX_TRANSITION_VARIANCE: float = 0.35

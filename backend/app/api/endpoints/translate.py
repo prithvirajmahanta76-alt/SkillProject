@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
+from app.core.llm_gateway import generate_clinical_json
 from app.ml.vocabulary import GLOSS_LIST
 
 router = APIRouter()
@@ -215,17 +216,13 @@ def _synthesize_with_gemini(tokens: List[str], target_language: str, medical_con
     if cache_key in _SYNTHESIS_CACHE:
         return _SYNTHESIS_CACHE[cache_key]
 
-    api_key = settings.GEMINI_API_KEY
-    if not api_key:
+    if not settings.GEMINI_API_KEY and not settings.FEATHERLESS_API_KEY:
         return None
 
-    try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(settings.GEMINI_MODEL)
-        lang_names = {"hi": "Hindi (हिन्दी)", "or": "Odia (ଓଡ଼ିଆ)", "te": "Telugu (తెలుగు)", "en": "English"}
-        target_name = lang_names.get(target_language, "Hindi (हिन्दी)")
+    lang_names = {"hi": "Hindi (हिन्दी)", "or": "Odia (ଓଡ଼ିଆ)", "te": "Telugu (తెలుగు)", "en": "English"}
+    target_name = lang_names.get(target_language, "Hindi (हिन्दी)")
 
-        prompt = f"""You are the SignBridge Universal Medical Semantic Grammar Synthesizer.
+    prompt = f"""You are the SignBridge Universal Medical Semantic Grammar Synthesizer.
 A deaf/mute patient signed the following discrete Indian Sign Language (ISL) gloss tokens:
 Tokens: {tokens}
 Setting / Context: {medical_context}
@@ -244,23 +241,13 @@ Respond strictly in pure JSON format:
   "urgency_level": "high"
 }}"""
 
-        response = model.generate_content(prompt)
-        raw_text = response.text.strip()
-        if raw_text.startswith("```json"):
-            raw_text = raw_text[7:]
-        if raw_text.startswith("```"):
-            raw_text = raw_text[3:]
-        if raw_text.endswith("```"):
-            raw_text = raw_text[:-3]
-
-        parsed = json.loads(raw_text.strip())
+    parsed = generate_clinical_json(prompt)
+    if parsed:
         if len(_SYNTHESIS_CACHE) >= _MAX_CACHE_SIZE:
             first_key = next(iter(_SYNTHESIS_CACHE))
             _SYNTHESIS_CACHE.pop(first_key, None)
         _SYNTHESIS_CACHE[cache_key] = parsed
-        return parsed
-    except Exception:
-        return None
+    return parsed
 
 
 def _text_to_gloss_with_gemini(text: str, source_language: str) -> Optional[dict]:
@@ -268,14 +255,10 @@ def _text_to_gloss_with_gemini(text: str, source_language: str) -> Optional[dict
     if cache_key in _GLOSS_CACHE:
         return _GLOSS_CACHE[cache_key]
 
-    api_key = settings.GEMINI_API_KEY
-    if not api_key:
+    if not settings.GEMINI_API_KEY and not settings.FEATHERLESS_API_KEY:
         return None
 
-    try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(settings.GEMINI_MODEL)
-        prompt = f"""You are the SignBridge Universal ISL Tokenizer.
+    prompt = f"""You are the SignBridge Universal ISL Tokenizer.
 A doctor spoke or typed: "{text}"
 Source Language: {source_language}
 
@@ -289,23 +272,13 @@ Respond strictly in JSON format:
   "estimated_duration_seconds": 3.2
 }}"""
 
-        response = model.generate_content(prompt)
-        raw_text = response.text.strip()
-        if raw_text.startswith("```json"):
-            raw_text = raw_text[7:]
-        if raw_text.startswith("```"):
-            raw_text = raw_text[3:]
-        if raw_text.endswith("```"):
-            raw_text = raw_text[:-3]
-
-        parsed = json.loads(raw_text.strip())
+    parsed = generate_clinical_json(prompt)
+    if parsed:
         if len(_GLOSS_CACHE) >= _MAX_CACHE_SIZE:
             first_key = next(iter(_GLOSS_CACHE))
             _GLOSS_CACHE.pop(first_key, None)
         _GLOSS_CACHE[cache_key] = parsed
-        return parsed
-    except Exception:
-        return None
+    return parsed
 
 
 @router.post(

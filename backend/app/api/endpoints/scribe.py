@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.api.endpoints.consultation import get_db_connection, get_patient_profile_by_id
 from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
+from app.core.llm_gateway import generate_clinical_json
 
 router = APIRouter()
 
@@ -85,12 +86,9 @@ class TranscribeAuditResponse(BaseModel):
 
 
 def _extract_soap_with_gemini(raw_text: str, prescribed_drugs: List[str]) -> Optional[dict]:
-    if not settings.GEMINI_API_KEY:
+    if not settings.GEMINI_API_KEY and not settings.FEATHERLESS_API_KEY:
         return None
-    try:
-        genai.configure(api_key=settings.GEMINI_API_KEY)
-        model = genai.GenerativeModel(settings.GEMINI_MODEL)
-        prompt = f"""You are a clinical medical scribe. Parse the following real doctor-patient transcript into concise SOAP fields.
+    prompt = f"""You are a clinical medical scribe. Parse the following real doctor-patient transcript into concise SOAP fields.
 Transcript: "{raw_text}"
 Candidate prescribed drugs: {prescribed_drugs}
 
@@ -101,17 +99,7 @@ Respond strictly in JSON:
   "assessment": "...",
   "plan": "..."
 }}"""
-        resp = model.generate_content(prompt)
-        txt = resp.text.strip()
-        if txt.startswith("```json"):
-            txt = txt[7:]
-        if txt.startswith("```"):
-            txt = txt[3:]
-        if txt.endswith("```"):
-            txt = txt[:-3]
-        return json.loads(txt.strip())
-    except Exception:
-        return None
+    return generate_clinical_json(prompt)
 
 
 def _build_dynamic_soap(raw_text: str, verified_drugs: List[VerifiedDrugItem], flagged_drugs: List[VerifiedDrugItem]) -> tuple[str, str, str, str]:

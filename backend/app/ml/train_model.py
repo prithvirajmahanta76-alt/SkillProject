@@ -149,9 +149,10 @@ def train_baseline_model(output_path: str = "app/ml/gesture_model.pkl"):
     y = np.array(y_list)           # (2500,)
 
     clf = RandomForestClassifier(
-        n_estimators=200,
-        max_depth=15,
+        n_estimators=120,
+        max_depth=14,
         min_samples_leaf=2,
+        ccp_alpha=0.0005,
         random_state=42,
         n_jobs=-1,
     )

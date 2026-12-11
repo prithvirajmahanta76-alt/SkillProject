@@ -537,3 +537,36 @@ def test_emergency_sos_persists_to_sqlite():
     r_list = _run(_req("GET", "/api/emergency/alerts"))
     assert r_list.status_code == 200
     assert any(a["sos_id"] == sos_id for a in r_list.json()["alerts"])
+
+
+def test_featherless_ai_gateway_and_pruned_model(monkeypatch):
+    import httpx
+    from app.core import llm_gateway
+    from app.core.config import settings
+
+    captured = {}
+
+    class _FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "choices": [
+                    {"message": {"content": '{"natural_sentence": "Patient reports fever.", "urgency_level": "medium"}'}}
+                ]
+            }
+
+    def _fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["auth"] = headers.get("Authorization")
+        captured["model"] = json.get("model")
+        return _FakeResp()
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+    monkeypatch.setattr(settings, "FEATHERLESS_API_KEY", "fl_test_123456")
+
+    res = llm_gateway.generate_with_featherless("Test medical prompt")
+    assert res is not None
+    assert res["natural_sentence"] == "Patient reports fever."
+    assert captured["url"] == "https://api.featherless.ai/v1/chat/completions"
+    assert captured["auth"] == "Bearer fl_test_123456"
