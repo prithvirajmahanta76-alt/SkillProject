@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Volume2, X, Globe, Sparkles } from 'lucide-react';
+import { Volume2, X, Languages } from 'lucide-react';
 
 /**
  * FloatingBilingualCaptions
- * Floating Cinema-Style Subtitle HUD for Live Hospital Consultations
+ * Clean, non-intrusive bottom-right subtitle toast shown during active audio playback.
  */
 export default function FloatingBilingualCaptions({
   primaryText,
@@ -15,64 +15,32 @@ export default function FloatingBilingualCaptions({
 }) {
   const [dismissedText, setDismissedText] = useState('');
 
-  if (!primaryText || dismissedText === primaryText) return null;
+  if (!isPlaying || !primaryText || dismissedText === primaryText) return null;
 
   return (
     <div
       style={{
         position: 'fixed',
-        bottom: '24px',
-        left: '50%',
-        transform: 'translateX(-50%)',
+        bottom: '20px',
+        right: '24px',
         zIndex: 9999,
-        maxWidth: '92vw',
-        width: '680px',
-        background: 'rgba(28, 25, 23, 0.92)',
-        borderRadius: '20px',
-        border: '1px solid rgba(217, 180, 130, 0.5)',
-        boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.5), 0 0 30px rgba(217, 119, 6, 0.25)',
-        backdropFilter: 'blur(24px)',
-        padding: '16px 22px',
+        maxWidth: '420px',
+        width: 'calc(100vw - 48px)',
+        background: '#18181B',
+        borderRadius: '14px',
+        border: '1px solid #3F3F46',
+        boxShadow: '0 16px 36px rgba(0, 0, 0, 0.28)',
+        padding: '14px 16px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '8px',
-        color: '#FFFFFF',
-        animation: 'pulse-soft 4s infinite ease-in-out',
+        gap: '6px',
+        color: '#FAFAFA',
       }}
     >
-      {/* Top Meta Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span
-            style={{
-              padding: '3px 10px',
-              borderRadius: '999px',
-              background: 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-              fontSize: '11px',
-              fontWeight: '800',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px',
-              letterSpacing: '0.04em',
-            }}
-          >
-            <Globe size={12} /> {language.toUpperCase()} LIVE SUBTITLES
-          </span>
-
-          {isPlaying && (
-            <span
-              style={{
-                fontSize: '11px',
-                fontWeight: '700',
-                color: '#34D399',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <Sparkles size={12} /> Audio Streaming...
-            </span>
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: '700', color: '#5EEAD4' }}>
+          <Languages size={13} />
+          <span>{language} Audio Output</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -84,67 +52,45 @@ export default function FloatingBilingualCaptions({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '4px',
-                padding: '4px 10px',
-                borderRadius: '8px',
+                padding: '3px 8px',
+                borderRadius: '6px',
                 background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                color: '#FDE68A',
+                color: '#E4E4E7',
                 fontSize: '11px',
-                fontWeight: '700',
+                fontWeight: '600',
                 cursor: 'pointer',
               }}
             >
-              <Volume2 size={13} /> Replay
+              <Volume2 size={12} /> Replay
             </button>
           )}
-
           <button
             type="button"
             onClick={() => {
               setDismissedText(primaryText);
               if (onDismiss) onDismiss();
             }}
+            aria-label="Close captions"
             style={{
               background: 'transparent',
-              border: 'none',
-              color: 'rgba(255, 255, 255, 0.6)',
+              color: '#A1A1AA',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               padding: '2px',
             }}
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
       </div>
 
-      {/* Primary Subtitle Line (Large, High Contrast) */}
-      <div
-        style={{
-          fontSize: '17px',
-          fontWeight: '800',
-          color: '#FEF3C7',
-          lineHeight: 1.35,
-          letterSpacing: '-0.01em',
-        }}
-      >
-        &ldquo;{primaryText}&rdquo;
+      <div style={{ fontSize: '14px', fontWeight: '600', color: '#FFFFFF', lineHeight: 1.4 }}>
+        {primaryText}
       </div>
-
-      {/* Secondary English Line */}
-      {secondaryText && secondaryText !== primaryText && (
-        <div
-          style={{
-            fontSize: '13px',
-            color: 'rgba(255, 255, 255, 0.7)',
-            fontWeight: '600',
-            borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-            paddingTop: '6px',
-            lineHeight: 1.3,
-          }}
-        >
-          EN: {secondaryText}
+      {secondaryText && (
+        <div style={{ fontSize: '12px', color: '#A1A1AA', lineHeight: 1.35 }}>
+          {secondaryText}
         </div>
       )}
     </div>

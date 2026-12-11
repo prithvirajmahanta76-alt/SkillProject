@@ -7,6 +7,8 @@ import {
   FileText,
   Hand,
   HeartPulse,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   RefreshCw,
   Scale,
@@ -321,8 +323,9 @@ export default function App() {
     }
   };
 
-  // Live clock state
+  // Live clock state + Sidebar state
   const [liveClock, setLiveClock] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   useEffect(() => {
     const tick = () => {
       const now = new Date();
@@ -334,202 +337,195 @@ export default function App() {
   }, []);
 
   const TABS = [
-    { id: 'kiosk', label: 'Hospital Kiosk', emoji: '🏥', icon: Activity, group: 'core' },
-    { id: 'deaf_hub', label: 'Deaf & Mute Hub', emoji: '🧏', icon: Hand, group: 'core' },
-    { id: 'blind_mode', label: 'Blind Assistant', emoji: '🦯', icon: Eye, group: 'core' },
-    { id: 'motor_mode', label: 'Motor Hands-Free', emoji: '♿', icon: UserCheck, group: 'core' },
-    { id: 'sos_grid', label: '1-Tap SOS Grid', emoji: '🚨', icon: ShieldAlert, group: 'core' },
-    { id: 'scribe', label: 'Ambient Scribe', emoji: '🎙️', icon: Stethoscope, group: 'clinical' },
-    { id: 'rehab', label: 'Rehab Twin', emoji: '🦿', icon: HeartPulse, group: 'clinical' },
-    { id: 'impact_stats', label: 'Impact & ROI', emoji: '📊', icon: BarChart3, group: 'clinical' },
-    { id: 'civic', label: 'Civic Rights', emoji: '⚖️', icon: Scale, group: 'extended' },
-    { id: 'disaster', label: 'Disaster Mesh', emoji: '🛰️', icon: Radio, group: 'extended' },
-    { id: 'api_tester', label: 'API Tester', emoji: '🔌', icon: Terminal, group: 'extended' },
+    { id: 'kiosk', label: 'Clinical Kiosk', icon: Activity, group: 'Clinical Care' },
+    { id: 'deaf_hub', label: 'Deaf & Mute ISL', icon: Hand, group: 'Clinical Care' },
+    { id: 'blind_mode', label: 'Vision Reader', icon: Eye, group: 'Clinical Care' },
+    { id: 'motor_mode', label: 'Hands-Free Gaze', icon: UserCheck, group: 'Clinical Care' },
+    { id: 'sos_grid', label: 'Emergency SOS', icon: ShieldAlert, group: 'Clinical Care' },
+    { id: 'scribe', label: 'Ambient Scribe', icon: Stethoscope, group: 'Intelligence' },
+    { id: 'rehab', label: 'Rehab Digital Twin', icon: HeartPulse, group: 'Intelligence' },
+    { id: 'impact_stats', label: 'Hospital Analytics', icon: BarChart3, group: 'Intelligence' },
+    { id: 'civic', label: 'Patient Rights', icon: Scale, group: 'Civic & System' },
+    { id: 'disaster', label: 'Disaster Triage', icon: Radio, group: 'Civic & System' },
+    { id: 'api_tester', label: 'API Diagnostics', icon: Terminal, group: 'Civic & System' },
   ];
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'radial-gradient(ellipse at 15% 15%, rgba(245, 158, 11, 0.1) 0%, transparent 55%), radial-gradient(ellipse at 85% 85%, rgba(180, 83, 9, 0.08) 0%, transparent 55%), linear-gradient(135deg, #FAF6EE 0%, #F5ECE0 50%, #EFE3D3 100%)', color: '#1C1917', position: 'relative' }}>
-      {/* Liquid Aurora Mesh Ambient Floaters */}
-      <div style={{ position: 'fixed', top: '-120px', left: '10%', width: '450px', height: '450px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(245, 158, 11, 0.16) 0%, transparent 70%)', pointerEvents: 'none', zIndex: 0, animation: 'floatOrb1 18s ease-in-out infinite' }} />
-      <div style={{ position: 'fixed', bottom: '-80px', right: '5%', width: '500px', height: '500px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(20, 184, 166, 0.14) 0%, transparent 70%)', pointerEvents: 'none', zIndex: 0, animation: 'floatOrb2 22s ease-in-out infinite' }} />
-      <div style={{ position: 'fixed', top: '35%', right: '35%', width: '380px', height: '380px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(217, 119, 6, 0.1) 0%, transparent 70%)', pointerEvents: 'none', zIndex: 0, animation: 'floatOrb3 25s ease-in-out infinite' }} />
-      <style>{`
-        @keyframes pulse-logo {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.5), 0 0 0 0 rgba(15, 118, 110, 0.3); }
-          50% { box-shadow: 0 0 0 10px rgba(217, 119, 6, 0.0), 0 0 0 20px rgba(15, 118, 110, 0.0); }
-        }
-        @keyframes pulse-live {
-          0%, 100% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.5; transform: scale(0.85); }
-        }
-        @keyframes pulse-sos {
-          0%, 100% { opacity: 1; background: rgba(220, 38, 38, 0.95); }
-          50% { opacity: 0.85; background: rgba(239, 68, 68, 0.75); }
-        }
-        @keyframes tab-glow-gold {
-          0%, 100% { box-shadow: inset 3px 0 0 #B45309, 0 4px 16px rgba(180, 83, 9, 0.15); }
-          50% { box-shadow: inset 3px 0 0 #D97706, 0 4px 22px rgba(245, 158, 11, 0.3); }
-        }
-      `}</style>
+  const activeTabInfo = TABS.find((t) => t.id === activeTab) || TABS[0];
 
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
       {/* Edge Offline Detection Banner */}
       <OfflineIndicator />
 
       {/* SOS Alert Banner */}
       {sosActive && (
-        <div style={{ animation: 'pulse-sos 1s infinite', padding: '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 100, flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 'bold', fontSize: '14px', color: '#fff' }}>
-            <ShieldAlert size={18} />
-            🚨 SOS ACTIVE — Emergency dispatched. Medical team alerted.
+        <div className="sos-strobe-active" style={{ padding: '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 100, flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: '700', fontSize: '13px', color: '#fff' }}>
+            <ShieldAlert size={17} />
+            <span>SOS ALERT ACTIVE — Emergency response team notified (Govt. Civil Hospital).</span>
           </div>
           <button
             onClick={() => setSosActive(false)}
-            style={{ background: 'rgba(255,255,255,0.2)', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', borderRadius: '8px', padding: '5px 14px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 'bold' }}
+            style={{ background: 'rgba(255,255,255,0.18)', border: '1px solid rgba(255,255,255,0.4)', color: '#fff', borderRadius: '8px', padding: '4px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '600' }}
           >
             <XCircle size={14} /> Dismiss
           </button>
         </div>
       )}
 
-      {/* Top Header Bar — Frosted Golden Cream Glassmorphism */}
-      <header style={{ background: 'rgba(255, 255, 255, 0.75)', borderBottom: '1px solid rgba(217, 180, 130, 0.45)', padding: '0 24px', height: '62px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', zIndex: 50, boxShadow: '0 4px 20px rgba(180, 83, 9, 0.04)' }}>
-        {/* Left: Brand */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: 'linear-gradient(135deg, #B45309 0%, #D97706 60%, #0F766E 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', animation: 'pulse-logo 2.5s ease-in-out infinite', flexShrink: 0, boxShadow: '0 4px 14px rgba(180, 83, 9, 0.25)' }}>
-            <HeartPulse size={22} color="#fff" />
+      {/* Top Clinical Workspace Header */}
+      <header style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-hairline)', padding: '0 20px', height: '58px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, zIndex: 50 }}>
+        {/* Left: Collapse Toggle + Brand + Active Breadcrumb */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <button
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+            style={{ width: '34px', height: '34px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ width: '34px', height: '34px', borderRadius: '9px', background: 'var(--brand-teal)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <HeartPulse size={18} color="#fff" />
+            </div>
+            <div>
+              <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.2px', lineHeight: 1.15 }}>
+                SignBridge Clinical OS
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '500' }}>
+                {activeTabInfo.group} / <strong style={{ color: 'var(--text-secondary)' }}>{activeTabInfo.label}</strong>
+              </div>
+            </div>
           </div>
-          <div>
-            <div style={{ fontSize: '17px', fontWeight: '900', color: '#1C1917', letterSpacing: '-0.3px', lineHeight: 1.2 }}>SignBridge Universal</div>
-            <div style={{ fontSize: '11px', color: '#78716C', letterSpacing: '0.02em', fontWeight: '600' }}>Multi-Modal Healthcare Accessibility Bridge</div>
+
+          {/* Active Patient Record Pill */}
+          <div style={{ marginLeft: '12px', padding: '5px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+            <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>Rahul Sahoo</span>
+            <span style={{ color: 'var(--text-muted)' }}>·</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>PAT-9842</span>
+            <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA', fontSize: '10px', fontWeight: '700' }}>
+              Penicillin Allergy
+            </span>
           </div>
-          <span style={{ fontSize: '10px', textTransform: 'uppercase', padding: '3px 10px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.15)', color: '#92400E', border: '1px solid rgba(245, 158, 11, 0.4)', letterSpacing: '0.08em', fontWeight: '800', marginLeft: '6px' }}>
-            WCAG 2.1 AAA
-          </span>
         </div>
 
-        {/* Right: Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          {/* ABHA + OPD Buttons */}
+        {/* Right: Language Segmented Switch + Documents + Clock */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          {/* Segmented Regional Language Selector */}
+          <div style={{ display: 'flex', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', borderRadius: '9px', padding: '3px', gap: '2px' }}>
+            {LANGUAGES.map((lang) => {
+              const isSel = selectedLanguage === lang.code;
+              return (
+                <button
+                  key={lang.code}
+                  onClick={() => setSelectedLanguage(lang.code)}
+                  title={lang.name}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    fontSize: '11px',
+                    fontWeight: isSel ? '700' : '500',
+                    background: isSel ? 'var(--bg-surface)' : 'transparent',
+                    color: isSel ? 'var(--brand-teal)' : 'var(--text-secondary)',
+                    boxShadow: isSel ? 'var(--shadow-sm)' : 'none',
+                    border: isSel ? '1px solid var(--border-hairline)' : '1px solid transparent',
+                    transition: 'all 0.15s',
+                  }}
+                >
+                  {lang.native}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             onClick={() => setShowAbhaModal(true)}
-            style={{ padding: '8px 16px', borderRadius: '10px', background: 'rgba(255, 255, 255, 0.8)', color: '#15803D', border: '1px solid rgba(21, 128, 61, 0.35)', fontSize: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', transition: 'all 0.15s', boxShadow: '0 2px 8px rgba(21, 128, 61, 0.08)' }}
+            style={{ padding: '7px 13px', borderRadius: '8px', background: 'var(--bg-surface)', color: 'var(--text-primary)', border: '1px solid var(--border-strong)', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <CreditCard size={15} /> 🪪 ABHA Card
+            <CreditCard size={14} color="#0F766E" /> ABHA ID
           </button>
           <button
             onClick={() => setShowOpdModal(true)}
-            style={{ padding: '8px 16px', borderRadius: '10px', background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(254, 243, 199, 0.8) 100%)', color: '#B45309', border: '1px solid rgba(217, 119, 6, 0.4)', fontSize: '12px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', transition: 'all 0.15s', boxShadow: '0 2px 8px rgba(180, 83, 9, 0.1)' }}
+            style={{ padding: '7px 13px', borderRadius: '8px', background: 'var(--brand-teal)', color: '#FFFFFF', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
-            <FileText size={15} /> 🖨️ OPD Slip
+            <FileText size={14} /> OPD Slip
           </button>
 
-          {/* Divider */}
-          <div style={{ width: '1px', height: '28px', background: 'rgba(217, 180, 130, 0.5)' }} />
+          <div style={{ width: '1px', height: '24px', background: 'var(--border-hairline)' }} />
 
-          {/* Live Badge + Clock */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '999px', background: 'rgba(220, 38, 38, 0.1)', border: '1px solid rgba(220, 38, 38, 0.3)' }}>
-              <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#DC2626', animation: 'pulse-live 1.2s ease-in-out infinite' }} />
-              <span style={{ fontSize: '11px', fontWeight: '800', color: '#DC2626', letterSpacing: '0.1em' }}>LIVE</span>
-            </div>
-            <div style={{ fontSize: '14px', fontWeight: '800', color: '#57534E', fontVariantNumeric: 'tabular-nums', letterSpacing: '0.05em' }}>
-              {liveClock}
-            </div>
-          </div>
-
-          {/* Hospital name */}
-          <div style={{ fontSize: '12px', color: '#78716C', fontWeight: '700', borderLeft: '1px solid rgba(217, 180, 130, 0.5)', paddingLeft: '16px' }}>
-            Govt. Civil Hospital
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+            <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#16A34A', display: 'inline-block' }} />
+            <span style={{ fontWeight: '600' }}>Civil Hospital</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-muted)' }}>{liveClock}</span>
           </div>
         </div>
       </header>
 
-      {/* Body: Sidebar + Content */}
+      {/* Workspace Body: Labeled Sidebar + Clean Main View */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
 
-        {/* Left Sidebar Navigation — Golden Cream Glassmorphism */}
-        <aside style={{ width: '74px', background: 'rgba(255, 255, 255, 0.65)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)', borderRight: '1px solid rgba(217, 180, 130, 0.4)', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '16px 0', gap: '6px', flexShrink: 0, overflowY: 'auto', overflowX: 'hidden', boxShadow: '2px 0 15px rgba(180, 83, 9, 0.03)' }}>
-
-          {/* Nav Tab Pills */}
+        {/* Left Navigation Sidebar */}
+        <aside style={{ width: sidebarCollapsed ? '68px' : '228px', background: 'var(--bg-surface)', borderRight: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', padding: '14px 10px', gap: '2px', flexShrink: 0, overflowY: 'auto', transition: 'width 0.2s ease' }}>
           {TABS.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
-            const showGroupDivider = idx > 0 && tab.group !== TABS[idx - 1].group;
+            const isNewGroup = idx === 0 || tab.group !== TABS[idx - 1].group;
             return (
               <React.Fragment key={tab.id}>
-                {showGroupDivider && (
-                  <div style={{ width: '36px', height: '1px', background: 'rgba(217, 180, 130, 0.45)', margin: '4px 0', flexShrink: 0 }} />
+                {isNewGroup && !sidebarCollapsed && (
+                  <div style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--text-muted)', padding: idx === 0 ? '4px 10px 6px' : '14px 10px 6px' }}>
+                    {tab.group}
+                  </div>
+                )}
+                {isNewGroup && idx > 0 && sidebarCollapsed && (
+                  <div style={{ height: '1px', background: 'var(--border-hairline)', margin: '8px 6px' }} />
                 )}
                 <button
                   onClick={() => setActiveTab(tab.id)}
                   title={tab.label}
                   style={{
-                    width: '58px',
-                    minHeight: '54px',
-                    borderRadius: '16px',
+                    width: '100%',
+                    height: '38px',
+                    borderRadius: '8px',
                     display: 'flex',
-                    flexDirection: 'column',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '4px',
-                    border: isActive ? '1px solid rgba(217, 119, 6, 0.4)' : '1px solid transparent',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                    position: 'relative',
-                    background: isActive
-                      ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(254, 243, 199, 0.9) 100%)'
-                      : 'transparent',
-                    animation: isActive ? 'tab-glow-gold 2.5s ease-in-out infinite' : 'none',
-                    color: isActive ? '#B45309' : '#78716C',
-                    padding: '6px 4px',
+                    justifyContent: sidebarCollapsed ? 'center' : 'flex-start',
+                    gap: '10px',
+                    padding: sidebarCollapsed ? '0' : '0 10px',
+                    background: isActive ? 'var(--brand-teal-light)' : 'transparent',
+                    color: isActive ? 'var(--brand-teal)' : 'var(--text-secondary)',
+                    fontWeight: isActive ? '700' : '500',
+                    fontSize: '13px',
+                    border: isActive ? '1px solid rgba(15, 118, 110, 0.22)' : '1px solid transparent',
+                    transition: 'all 0.14s ease',
                     flexShrink: 0,
                   }}
                 >
-                  <Icon size={20} />
-                  <span style={{ fontSize: '9px', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', textAlign: 'center', lineHeight: 1.2, color: isActive ? '#92400E' : '#78716C' }}>
-                    {tab.emoji}
-                  </span>
+                  <Icon size={17} style={{ flexShrink: 0 }} />
+                  {!sidebarCollapsed && (
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {tab.label}
+                    </span>
+                  )}
                 </button>
               </React.Fragment>
             );
           })}
 
-          {/* Spacer */}
           <div style={{ flex: 1 }} />
 
-          {/* Language Selector at bottom */}
-          <div style={{ width: '58px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', paddingTop: '8px', borderTop: '1px solid rgba(217, 180, 130, 0.4)' }}>
-            <div style={{ fontSize: '8px', color: '#78716C', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '2px' }}>Lang</div>
-            {LANGUAGES.map((lang) => (
-              <button
-                key={lang.code}
-                onClick={() => setSelectedLanguage(lang.code)}
-                title={lang.name}
-                style={{
-                  width: '46px',
-                  padding: '4px 2px',
-                  borderRadius: '8px',
-                  fontSize: '9px',
-                  fontWeight: selectedLanguage === lang.code ? '800' : '600',
-                  background: selectedLanguage === lang.code ? 'linear-gradient(135deg, #B45309, #D97706)' : 'rgba(255, 255, 255, 0.5)',
-                  color: selectedLanguage === lang.code ? '#FFFFFF' : '#78716C',
-                  border: selectedLanguage === lang.code ? '1px solid #B45309' : '1px solid rgba(217, 180, 130, 0.35)',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s',
-                  textAlign: 'center',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {lang.native}
-              </button>
-            ))}
-          </div>
+          {!sidebarCollapsed && (
+            <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+              <div style={{ fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '2px' }}>WCAG 2.1 AAA Ready</div>
+              <div>Edge ML + SQLite WAL Active</div>
+            </div>
+          )}
         </aside>
 
-        {/* Main Content Area — Golden Cream Glassmorphism Canvas */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'radial-gradient(ellipse at 15% 15%, rgba(245, 158, 11, 0.08) 0%, transparent 60%), radial-gradient(ellipse at 85% 85%, rgba(180, 83, 9, 0.06) 0%, transparent 60%), linear-gradient(135deg, #FAF6ED 0%, #F5ECE0 50%, #EFE4D4 100%)' }}>
+        {/* Main Content Canvas */}
+        <main style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'var(--bg-canvas)' }}>
+          <div style={{ maxWidth: '1420px', margin: '0 auto' }}>
           <ErrorBoundary onReset={() => setActiveTab('kiosk')}>
           <Suspense
             fallback={
@@ -736,6 +732,7 @@ export default function App() {
           )}
           </Suspense>
           </ErrorBoundary>
+          </div>
         </main>
       </div>
 

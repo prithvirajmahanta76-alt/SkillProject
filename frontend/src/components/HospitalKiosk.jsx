@@ -2,17 +2,16 @@ import React, { useState, useEffect } from 'react';
 import {
   User,
   Stethoscope,
-  Sparkles,
   Volume2,
   Send,
   Activity,
   Play,
-  Radio,
   RotateCcw,
   ShieldCheck,
   ArrowLeftRight,
   HeartPulse,
   Mic,
+  MapPin,
 } from 'lucide-react';
 import LiveCameraTracker from './LiveCameraTracker';
 import AnatomicalBodyMap from './AnatomicalBodyMap';
@@ -20,11 +19,9 @@ import AudioWaveVisualizer from './AudioWaveVisualizer';
 
 /**
  * HospitalKiosk
- * Phase 1: Dual-Screen Hospital Kiosk Component
- * - Golden Cream Frosted Glassmorphism Architecture
- * - Left: Patient Station (ISL Gesture Input, Hand Placement Ghost, Dynamic Triage Bar, Grammar Tokens, Breath AI)
- * - Right: Doctor/Staff Station (Bilingual Statement, Quick Clinical Chips, Dynamic Audio EQ, 3D Avatar Sign Sequencer)
- * - Center: Golden-Teal Neural Bridge Divider with Bidirectional Translation Flow
+ * Clean, Real-World Two-Way Clinical Communication Console:
+ * - Left Pane: Patient Station (Live Camera Sign Capture, Token Queue, 3D Symptom Map, Cough AI)
+ * - Right Pane: Clinician Console (Bilingual Output, TTS Audio, Quick Prompts, Doctor-to-Sign Sequencer)
  */
 export default function HospitalKiosk({
   currentSign,
@@ -50,15 +47,13 @@ export default function HospitalKiosk({
   const [isPlayingSequence, setIsPlayingSequence] = useState(false);
   const [showBodyMap, setShowBodyMap] = useState(false);
 
-  // Quick doctor prompts for one-tap clinical inquiries
   const DOCTOR_QUICK_PROMPTS = [
-    { text: 'Where does it hurt? Please point or show.', label: '📍 Where does it hurt?' },
-    { text: 'Have you taken any medicine today?', label: '💊 Taken any pills?' },
-    { text: 'How many days have you had this fever?', label: '⏱️ Days of fever?' },
-    { text: 'Please take a slow, deep breath.', label: '🫁 Breathe deeply' },
+    { text: 'Where does it hurt? Please point or show.', label: 'Where does it hurt?' },
+    { text: 'Have you taken any medicine today?', label: 'Taken any medication today?' },
+    { text: 'How many days have you had this fever?', label: 'Duration of fever / pain?' },
+    { text: 'Please take a slow, deep breath.', label: 'Take a deep breath' },
   ];
 
-  // Auto-play sequencer loop through glosses
   useEffect(() => {
     let interval;
     if (isPlayingSequence && doctorGlosses.length > 0) {
@@ -87,7 +82,6 @@ export default function HospitalKiosk({
     }
   };
 
-  // Compute dynamic clinical triage urgency based on tokens and cough
   const isCriticalTriage =
     accumulatedTokens.some((t) => ['CHEST_PAIN', 'BLEEDING', 'BREATHING'].includes(t)) ||
     coughResult?.triage_urgency?.includes('1');
@@ -96,159 +90,78 @@ export default function HospitalKiosk({
     ['PAIN', 'FEVER', 'STOMACH', 'DIZZY'].includes(t)
   );
 
-  const triageColor = isCriticalTriage ? '#DC2626' : isUrgentTriage ? '#B45309' : '#0F766E';
+  const triageColor = isCriticalTriage ? '#B91C1C' : isUrgentTriage ? '#B45309' : '#0F766E';
+  const triageBg = isCriticalTriage ? '#FEF2F2' : isUrgentTriage ? '#FFFBEB' : '#F0FDFA';
+  const triageBorder = isCriticalTriage ? '#FECACA' : isUrgentTriage ? '#FDE68A' : '#CCFBF1';
   const triageLabel = isCriticalTriage
-    ? 'ESI-1 · IMMEDIATE CRITICAL'
+    ? 'ESI-1 · Immediate Critical'
     : isUrgentTriage
-    ? 'ESI-3 · URGENT TRIAGE'
-    : 'ESI-4 · ROUTINE OPD';
-
-  // SVG arc helpers for confidence display
-  const confidenceValue = currentSign ? 0.88 : 0;
-  const arcRadius = 36;
-  const arcCircumference = 2 * Math.PI * arcRadius;
-  const arcOffset = arcCircumference * (1 - confidenceValue);
+    ? 'ESI-3 · Urgent Triage'
+    : 'ESI-4 · Routine OPD';
 
   return (
-    <div
-      style={{
-        background: 'rgba(255, 255, 255, 0.72)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderRadius: '24px',
-        border: '1px solid rgba(255, 255, 255, 0.9)',
-        padding: '0',
-        display: 'flex',
-        flexDirection: 'column',
-        color: '#1C1917',
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-        overflow: 'hidden',
-        boxShadow: '0 25px 60px -15px rgba(180, 83, 9, 0.08), 0 0 1px 1px rgba(217, 180, 130, 0.25)',
-      }}
-    >
-      {/* Dynamic Keyframe Animations CSS */}
-      <style>{`
-        @keyframes shimmerGlow {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
-        }
-        @keyframes eqDance1 { 0% { height: 4px; } 50% { height: 18px; } 100% { height: 8px; } }
-        @keyframes eqDance2 { 0% { height: 16px; } 50% { height: 6px; } 100% { height: 22px; } }
-        @keyframes eqDance3 { 0% { height: 8px; } 50% { height: 24px; } 100% { height: 12px; } }
-        @keyframes bridgePulse {
-          0%, 100% { opacity: 0.5; transform: scale(0.96); }
-          50% { opacity: 1; transform: scale(1.04); }
-        }
-        @keyframes triagePulse {
-          0%, 100% { opacity: 0.8; box-shadow: 0 0 8px currentColor; }
-          50% { opacity: 1; box-shadow: 0 0 18px currentColor; }
-        }
-        @keyframes blurIn {
-          0% { filter: blur(8px); opacity: 0; transform: scale(0.94); }
-          100% { filter: blur(0px); opacity: 1; transform: scale(1); }
-        }
-        @keyframes dotFlowDown {
-          0% { transform: translateY(-50px); opacity: 0; }
-          20% { opacity: 1; }
-          80% { opacity: 1; }
-          100% { transform: translateY(50px); opacity: 0; }
-        }
-        @keyframes dotFlowUp {
-          0% { transform: translateY(50px); opacity: 0; }
-          20% { opacity: 1; }
-          80% { opacity: 1; }
-          100% { transform: translateY(-50px); opacity: 0; }
-        }
-        @keyframes pulseBeacon {
-          0%, 100% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.4; transform: scale(1.4); }
-        }
-        .btn-shimmer-gold {
-          background: linear-gradient(90deg, #B45309 0%, #F59E0B 50%, #B45309 100%);
-          background-size: 200% auto;
-          animation: shimmerGlow 3s linear infinite;
-        }
-        .kiosk-quick-prompt-btn:hover {
-          border-color: rgba(180, 83, 9, 0.45) !important;
-          background: rgba(254, 243, 199, 0.75) !important;
-          transform: translateY(-2px);
-          box-shadow: 0 4px 12px rgba(180, 83, 9, 0.1);
-        }
-      `}</style>
-
-      {/* ESI TRIAGE LED STRIP */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', color: 'var(--text-primary)' }}>
+      {/* Clean Page Title Header */}
       <div
         style={{
-          height: '5px',
-          background: `linear-gradient(90deg, transparent 0%, ${triageColor} 30%, ${triageColor} 70%, transparent 100%)`,
-          animation: 'triagePulse 2s ease-in-out infinite',
-          color: triageColor,
-        }}
-      />
-
-      {/* Top Header — Frosted Golden Cream */}
-      <div
-        style={{
-          padding: '16px 28px',
-          borderBottom: '1px solid rgba(217, 180, 130, 0.35)',
+          background: 'var(--bg-surface)',
+          border: '1px solid var(--border-hairline)',
+          borderRadius: '14px',
+          padding: '16px 22px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: '12px',
-          background: 'rgba(255, 255, 255, 0.55)',
-          backdropFilter: 'blur(12px)',
+          boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div
             style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, #0F766E 0%, #14B8A6 100%)',
+              width: '38px',
+              height: '38px',
+              borderRadius: '10px',
+              background: 'var(--brand-teal-light)',
+              border: '1px solid rgba(15, 118, 110, 0.25)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#FFF',
-              boxShadow: '0 4px 14px rgba(15, 118, 110, 0.25)',
+              color: 'var(--brand-teal)',
             }}
           >
-            <HeartPulse size={22} />
+            <HeartPulse size={20} />
           </div>
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: '#1C1917', letterSpacing: '-0.3px' }}>
-              Hospital Clinical Kiosk · Dual-Station Console
-            </h2>
-            <p style={{ fontSize: '12px', color: '#78716C', margin: '2px 0 0' }}>
-              Zero-Barrier Two-Way Accessibility · MediaPipe ISL + Gemini 1.5 Medical Grammar
+            <h1 style={{ fontSize: '16px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
+              Two-Way Outpatient Accessibility Console
+            </h1>
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+              Real-time ISL landmark interpretation on left; clinician response &amp; regional audio on right.
             </p>
           </div>
         </div>
 
-        {/* Triage Pill */}
         <div
           style={{
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            padding: '7px 16px',
+            padding: '6px 12px',
             borderRadius: '999px',
-            border: `1px solid ${triageColor}44`,
-            background: `${triageColor}14`,
+            border: `1px solid ${triageBorder}`,
+            background: triageBg,
             fontSize: '12px',
-            fontWeight: '800',
+            fontWeight: '700',
             color: triageColor,
-            letterSpacing: '0.4px',
           }}
         >
           <span
             style={{
-              width: '8px',
-              height: '8px',
+              width: '7px',
+              height: '7px',
               borderRadius: '50%',
               backgroundColor: triageColor,
-              animation: 'pulseBeacon 1.5s ease-in-out infinite',
               display: 'inline-block',
             }}
           />
@@ -256,151 +169,43 @@ export default function HospitalKiosk({
         </div>
       </div>
 
-      {/* ============================================================== */}
-      {/* MAIN SPLIT-SCREEN: Patient | Neural Bridge | Doctor             */}
-      {/* ============================================================== */}
+      {/* Main Split-Screen Grid */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 52px minmax(0, 1fr)',
-          alignItems: 'stretch',
-          padding: '22px',
-          gap: '14px',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
+          gap: '20px',
+          alignItems: 'start',
         }}
       >
-        {/* ============================================================ */}
-        {/* LEFT: PATIENT STATION (teal frosted glassmorphism)           */}
-        {/* ============================================================ */}
-        <div
+        {/* LEFT PANE: PATIENT STATION */}
+        <section
           style={{
-            background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.85) 0%, rgba(240, 253, 250, 0.65) 100%)',
-            border: '1.5px solid rgba(15, 118, 110, 0.22)',
-            backdropFilter: 'blur(16px)',
-            borderRadius: '22px',
-            padding: '24px',
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-hairline)',
+            borderRadius: '16px',
+            padding: '20px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '18px',
-            boxShadow: '0 8px 25px rgba(15, 118, 110, 0.05)',
+            gap: '16px',
+            boxShadow: 'var(--shadow-sm)',
           }}
         >
-          {/* Patient Station Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span
-              style={{
-                fontSize: '13px',
-                textTransform: 'uppercase',
-                fontWeight: '800',
-                color: '#0F766E',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                letterSpacing: '0.5px',
-              }}
-            >
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: '#0F766E',
-                  animation: 'pulseBeacon 2s ease-in-out infinite',
-                  display: 'inline-block',
-                }}
-              />
-              <User size={16} /> PATIENT STATION
-            </span>
-            <span
-              style={{
-                fontSize: '11px',
-                padding: '4px 10px',
-                borderRadius: '8px',
-                background: 'rgba(15, 118, 110, 0.1)',
-                color: '#0F766E',
-                border: '1px solid rgba(15, 118, 110, 0.25)',
-                fontWeight: '700',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-              }}
-            >
-              <Radio size={12} /> 60 FPS
-            </span>
-          </div>
-
-          {/* Large Sign Display with blur-in animation */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '16px',
-              padding: '18px 20px',
-              borderRadius: '16px',
-              background: 'rgba(255, 255, 255, 0.75)',
-              border: '1px solid rgba(15, 118, 110, 0.18)',
-              boxShadow: '0 4px 14px rgba(15, 118, 110, 0.04)',
-            }}
-          >
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '11px', color: '#78716C', fontWeight: '700', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Detected Sign
-              </div>
-              <div
-                key={currentSign}
-                style={{
-                  fontSize: '54px',
-                  fontWeight: '900',
-                  color: '#0F766E',
-                  lineHeight: 1.1,
-                  animation: currentSign ? 'blurIn 0.35s ease-out forwards' : 'none',
-                  letterSpacing: '-1.5px',
-                  minHeight: '60px',
-                }}
-              >
-                {currentSign || '—'}
-              </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-hairline)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '700', color: 'var(--brand-teal)' }}>
+              <User size={16} />
+              <span>Patient Input Station</span>
             </div>
-
-            {/* Confidence Arc */}
-            <div style={{ position: 'relative', width: '84px', height: '84px', flexShrink: 0 }}>
-              <svg width="84" height="84" style={{ transform: 'rotate(-90deg)' }}>
-                <circle
-                  cx="42"
-                  cy="42"
-                  r={arcRadius}
-                  fill="none"
-                  stroke="rgba(15, 118, 110, 0.12)"
-                  strokeWidth="6"
-                />
-                <circle
-                  cx="42"
-                  cy="42"
-                  r={arcRadius}
-                  fill="none"
-                  stroke="#0F766E"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  strokeDasharray={arcCircumference}
-                  strokeDashoffset={arcOffset}
-                  style={{ transition: 'stroke-dashoffset 0.6s ease' }}
-                />
-              </svg>
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <span style={{ fontSize: '16px', fontWeight: '900', color: '#0F766E' }}>
-                  {Math.round(confidenceValue * 100)}%
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '600' }}>Current Sign:</span>
+              <span style={{ padding: '3px 10px', borderRadius: '6px', background: 'var(--brand-teal-light)', border: '1px solid rgba(15, 118, 110, 0.25)', color: 'var(--brand-teal)', fontSize: '13px', fontWeight: '800' }}>
+                {currentSign || 'None'}
+              </span>
+              {currentSign && (
+                <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                  88% conf
                 </span>
-                <span style={{ fontSize: '9px', color: '#78716C', fontWeight: '700' }}>CONF</span>
-              </div>
+              )}
             </div>
           </div>
 
@@ -415,25 +220,7 @@ export default function HospitalKiosk({
             }}
           />
 
-          {/* Hand Guidance */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: '10px',
-              background: 'rgba(255, 255, 255, 0.65)',
-              border: '1px dashed rgba(15, 118, 110, 0.3)',
-              fontSize: '11px',
-              color: '#57534E',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span>🖐️ <strong style={{ color: '#1C1917' }}>Guidance:</strong> Keep hand in center viewfinder. 21 3D joints tracked live.</span>
-            <span style={{ color: '#0F766E', fontWeight: '800' }}>Latency: 28ms</span>
-          </div>
-
-          {/* Interactive 3D Anatomical Body Map Dropdown / Panel */}
+          {/* Interactive 3D Anatomical Body Map */}
           {showBodyMap && (
             <AnatomicalBodyMap
               onSelectSymptom={(symptom) => {
@@ -447,50 +234,47 @@ export default function HospitalKiosk({
             />
           )}
 
-          {/* Grammar-Aware ISL Token Assembly */}
+          {/* Token Assembly */}
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <p style={{ fontSize: '12px', fontWeight: '800', color: '#57534E', margin: 0 }}>
-                Accumulated ISL Tokens ({accumulatedTokens.length}):
-              </p>
+              <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-secondary)' }}>
+                Sign Gloss Queue ({accumulatedTokens.length})
+              </span>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <button
                   type="button"
                   onClick={() => setShowBodyMap(!showBodyMap)}
                   style={{
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
+                    gap: '5px',
                     padding: '4px 10px',
-                    borderRadius: '8px',
-                    background: showBodyMap ? 'linear-gradient(135deg, #0F766E, #14B8A6)' : 'rgba(15, 118, 110, 0.1)',
-                    border: '1px solid rgba(15, 118, 110, 0.35)',
+                    borderRadius: '7px',
+                    background: showBodyMap ? 'var(--brand-teal)' : 'var(--bg-canvas)',
+                    border: `1px solid ${showBodyMap ? 'var(--brand-teal)' : 'var(--border-strong)'}`,
                     fontSize: '11px',
-                    color: showBodyMap ? '#FFFFFF' : '#0F766E',
-                    cursor: 'pointer',
-                    fontWeight: '800',
+                    color: showBodyMap ? '#FFFFFF' : 'var(--text-primary)',
+                    fontWeight: '600',
                   }}
                 >
-                  <Activity size={12} /> {showBodyMap ? 'Hide Body Map' : '🩺 3D Symptom Map'}
+                  <MapPin size={12} /> {showBodyMap ? 'Hide Symptom Map' : 'Body Symptom Map'}
                 </button>
                 {accumulatedTokens.length > 0 && (
                   <button
                     type="button"
                     onClick={handleUndoToken}
                     style={{
-                      display: 'flex',
+                      display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
-                      padding: '4px 10px',
-                      borderRadius: '6px',
-                      background: 'rgba(255, 255, 255, 0.7)',
-                      border: '1px solid rgba(217, 180, 130, 0.5)',
+                      padding: '4px 9px',
+                      borderRadius: '7px',
+                      background: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
                       fontSize: '11px',
-                      color: '#78716C',
-                      cursor: 'pointer',
-                      fontWeight: '700',
+                      color: 'var(--text-secondary)',
+                      fontWeight: '600',
                     }}
-                    title="Remove last token"
                   >
                     <RotateCcw size={11} /> Undo
                   </button>
@@ -500,55 +284,40 @@ export default function HospitalKiosk({
                     type="button"
                     onClick={() => setAccumulatedTokens([])}
                     style={{
-                      padding: '4px 10px',
-                      borderRadius: '6px',
+                      padding: '4px 8px',
+                      borderRadius: '7px',
                       background: 'transparent',
-                      border: 'none',
                       fontSize: '11px',
-                      color: '#A8A29E',
-                      cursor: 'pointer',
-                      fontWeight: '700',
+                      color: 'var(--text-muted)',
+                      fontWeight: '600',
                     }}
                   >
-                    Clear All
+                    Clear
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Token Chips — Frosted Glass Pills */}
             <div
               style={{
                 display: 'flex',
                 flexWrap: 'wrap',
-                gap: '8px',
-                minHeight: '52px',
-                padding: '12px',
-                borderRadius: '14px',
-                background: 'rgba(255, 255, 255, 0.7)',
-                border: '1px solid rgba(217, 180, 130, 0.4)',
+                gap: '6px',
+                minHeight: '48px',
+                padding: '10px',
+                borderRadius: '10px',
+                background: 'var(--bg-canvas)',
+                border: '1px solid var(--border-hairline)',
                 alignItems: 'center',
               }}
             >
               {accumulatedTokens.length === 0 ? (
-                <span style={{ fontSize: '12px', color: '#A8A29E', fontStyle: 'italic' }}>
-                  No gestures queued. Show hand signs or tap quick shortcuts below...
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  Show a sign to the camera or tap quick symptoms below.
                 </span>
               ) : (
                 accumulatedTokens.map((t, idx) => {
-                  const isSubject = ['I', 'YOU', 'HE', 'SHE'].includes(t);
-                  const isPredicate = ['PAIN', 'HURT', 'FEVER', 'HELP', 'BLEEDING'].includes(t);
-                  const bgColor = isPredicate
-                    ? 'rgba(220, 38, 38, 0.12)'
-                    : isSubject
-                    ? 'rgba(245, 158, 11, 0.16)'
-                    : 'rgba(15, 118, 110, 0.12)';
-                  const borderColor = isPredicate
-                    ? 'rgba(220, 38, 38, 0.35)'
-                    : isSubject
-                    ? 'rgba(217, 119, 6, 0.35)'
-                    : 'rgba(15, 118, 110, 0.3)';
-                  const textColor = isPredicate ? '#B91C1C' : isSubject ? '#92400E' : '#0F766E';
+                  const isCritical = ['PAIN', 'HURT', 'FEVER', 'HELP', 'BLEEDING', 'CHEST_PAIN'].includes(t);
                   return (
                     <span
                       key={idx}
@@ -556,416 +325,222 @@ export default function HospitalKiosk({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '6px',
-                        padding: '6px 12px',
-                        borderRadius: '10px',
-                        background: bgColor,
-                        color: textColor,
-                        border: `1px solid ${borderColor}`,
-                        fontWeight: '800',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        background: isCritical ? '#FEF2F2' : '#FFFFFF',
+                        color: isCritical ? '#B91C1C' : 'var(--text-primary)',
+                        border: `1px solid ${isCritical ? '#FECACA' : 'var(--border-strong)'}`,
+                        fontWeight: '600',
                         fontSize: '12px',
                       }}
                     >
-                      <span style={{ fontSize: '10px', opacity: 0.65 }}>#{idx + 1}</span>
                       <span>{t}</span>
                       <button
                         type="button"
                         onClick={() => setAccumulatedTokens(accumulatedTokens.filter((_, i) => i !== idx))}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: 'inherit',
-                          cursor: 'pointer',
-                          fontSize: '12px',
-                          padding: 0,
-                          marginLeft: '3px',
-                          opacity: 0.7,
-                        }}
+                        style={{ background: 'none', color: 'var(--text-muted)', fontSize: '12px', padding: 0, lineHeight: 1 }}
                       >
-                        ✕
+                        ×
                       </button>
                     </span>
                   );
                 })
               )}
 
-              {/* Quick Sign Shortcuts */}
               <button
                 type="button"
                 onClick={() => setAccumulatedTokens([...accumulatedTokens, 'WATER'])}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.8)',
-                  color: '#78716C',
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  border: '1px dashed rgba(217, 180, 130, 0.6)',
-                  cursor: 'pointer',
-                }}
+                style={{ padding: '4px 9px', borderRadius: '6px', background: '#FFFFFF', color: 'var(--text-secondary)', fontSize: '11px', fontWeight: '600', border: '1px dashed var(--border-strong)' }}
               >
-                + &quot;WATER&quot;
+                + WATER
               </button>
               <button
                 type="button"
                 onClick={() => setAccumulatedTokens([...accumulatedTokens, 'FEVER'])}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.8)',
-                  color: '#78716C',
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  border: '1px dashed rgba(217, 180, 130, 0.6)',
-                  cursor: 'pointer',
-                }}
+                style={{ padding: '4px 9px', borderRadius: '6px', background: '#FFFFFF', color: 'var(--text-secondary)', fontSize: '11px', fontWeight: '600', border: '1px dashed var(--border-strong)' }}
               >
-                + &quot;FEVER&quot;
+                + FEVER
               </button>
             </div>
           </div>
 
-          {/* Gemini Grammar Bridge — large golden gradient CTA */}
           <button
             type="button"
-            onClick={handleSynthesizeTokens}
+            onClick={() => handleSynthesizeTokens()}
             disabled={isTranslating || accumulatedTokens.length === 0}
-            className={accumulatedTokens.length > 0 ? 'btn-shimmer-gold' : ''}
             style={{
-              padding: '15px 22px',
-              borderRadius: '16px',
-              background: accumulatedTokens.length === 0
-                ? 'rgba(231, 229, 228, 0.6)'
-                : 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-              color: accumulatedTokens.length === 0 ? '#A8A29E' : '#FFFFFF',
-              fontWeight: '800',
-              fontSize: '15px',
+              padding: '12px 18px',
+              borderRadius: '10px',
+              background: accumulatedTokens.length === 0 ? 'var(--bg-subtle)' : 'var(--brand-teal)',
+              color: accumulatedTokens.length === 0 ? 'var(--text-muted)' : '#FFFFFF',
+              fontWeight: '700',
+              fontSize: '13px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '10px',
-              border: 'none',
+              gap: '8px',
               cursor: accumulatedTokens.length === 0 ? 'not-allowed' : 'pointer',
-              boxShadow: accumulatedTokens.length > 0 ? '0 8px 24px rgba(180, 83, 9, 0.3)' : 'none',
-              transition: 'all 0.2s',
             }}
           >
-            <Sparkles size={18} />
-            {isTranslating ? 'Synthesizing Medical Sentence via Gemini 1.5...' : 'Speak for Me (Gemini Bridge)'}
+            <ArrowLeftRight size={16} />
+            {isTranslating ? 'Translating Clinical Signs...' : 'Translate & Speak Statement'}
           </button>
 
-          {/* Acoustic Respiratory Biomarker AI */}
+          {/* Compact Respiratory Acoustic Check */}
           <div
             style={{
-              padding: '16px',
-              borderRadius: '16px',
-              background: 'linear-gradient(135deg, rgba(253, 242, 248, 0.8) 0%, rgba(255, 255, 255, 0.75) 100%)',
-              border: '1.5px solid rgba(244, 114, 182, 0.3)',
+              padding: '12px 14px',
+              borderRadius: '10px',
+              background: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '10px',
+              gap: '8px',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', fontWeight: '800', color: '#BE185D', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Mic size={14} /> Acoustic Respiratory Biomarker AI
+              <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Mic size={14} color="#0F766E" /> Respiratory Acoustic Screening
               </span>
-              <span style={{ fontSize: '10px', color: '#BE185D', fontWeight: '800', background: 'rgba(244, 114, 182, 0.2)', padding: '3px 8px', borderRadius: '6px' }}>
-                Asthma / Wheeze Detector
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => handleAnalyzeCough('WHEEZE_ASTHMA')}
-              disabled={isAnalyzingCough}
-              style={{
-                padding: '11px 16px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #BE185D 0%, #DB2777 100%)',
-                color: '#FFF',
-                border: 'none',
-                fontWeight: '800',
-                fontSize: '12px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                cursor: isAnalyzingCough ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 14px rgba(190, 24, 93, 0.25)',
-              }}
-            >
-              <Activity size={15} className={isAnalyzingCough ? 'animate-spin' : ''} />
-              {isAnalyzingCough ? 'Analyzing Breath Acoustics (2.0s Sample)...' : '🫁 Test Breath / Cough Acoustics'}
-            </button>
-
-            {coughResult && (
-              <div
+              <button
+                type="button"
+                onClick={() => handleAnalyzeCough('WHEEZE_ASTHMA')}
+                disabled={isAnalyzingCough}
                 style={{
-                  padding: '12px',
-                  borderRadius: '12px',
-                  background: 'rgba(255, 255, 255, 0.85)',
-                  border: '1px solid rgba(244, 114, 182, 0.35)',
-                  fontSize: '12px',
+                  padding: '5px 12px',
+                  borderRadius: '7px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--border-strong)',
+                  color: 'var(--text-primary)',
+                  fontWeight: '600',
+                  fontSize: '11px',
                   display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px',
+                  alignItems: 'center',
+                  gap: '5px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '800', color: '#BE185D' }}>
-                  <span>Biomarker: {coughResult.biomarker_detected}</span>
-                  <span style={{ color: '#E11D48' }}>ICD-10: {coughResult.icd10_code}</span>
-                </div>
-                <div style={{ color: '#57534E', fontStyle: 'italic' }}>
-                  {coughResult.actionable_clinical_guidance}
-                </div>
+                <Activity size={12} />
+                {isAnalyzingCough ? 'Analyzing...' : 'Run Acoustic Check'}
+              </button>
+            </div>
+            {coughResult && (
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', paddingTop: '4px', borderTop: '1px solid var(--border-hairline)' }}>
+                <strong style={{ color: 'var(--status-danger)' }}>{coughResult.biomarker_detected}</strong> (ICD-10: {coughResult.icd10_code}) — {coughResult.actionable_clinical_guidance}
               </div>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* ============================================================ */}
-        {/* CENTER: NEURAL CONDUIT DIVIDER                               */}
-        {/* ============================================================ */}
-        <div
+        {/* RIGHT PANE: CLINICIAN STATION */}
+        <section
           style={{
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-hairline)',
+            borderRadius: '16px',
+            padding: '20px',
             display: 'flex',
             flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0',
-            position: 'relative',
-            padding: '0 2px',
+            gap: '16px',
+            boxShadow: 'var(--shadow-sm)',
           }}
         >
-          {/* Top line segment */}
-          <div
-            style={{
-              width: '2px',
-              flex: 1,
-              background: 'linear-gradient(to bottom, transparent, rgba(15, 118, 110, 0.3) 30%, rgba(180, 83, 9, 0.3) 70%, transparent)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            {/* Moving dots */}
-            <div style={{ position: 'absolute', left: '-3px', width: '8px', height: '8px', borderRadius: '50%', background: '#0F766E', animation: 'dotFlowDown 2.5s ease-in-out infinite', boxShadow: '0 0 8px #0F766E' }} />
-            <div style={{ position: 'absolute', left: '-3px', width: '6px', height: '6px', borderRadius: '50%', background: '#B45309', animation: 'dotFlowUp 3s ease-in-out infinite 0.8s', boxShadow: '0 0 6px #B45309' }} />
-          </div>
-
-          {/* Center icon */}
-          <div
-            style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(254, 243, 199, 0.85) 100%)',
-              border: '2px solid rgba(180, 83, 9, 0.4)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#B45309',
-              boxShadow: '0 4px 16px rgba(180, 83, 9, 0.15)',
-              animation: 'bridgePulse 2.5s infinite',
-              flexShrink: 0,
-            }}
-            title="Bi-Directional Translation Engine"
-          >
-            <ArrowLeftRight size={16} />
-          </div>
-
-          <span style={{ fontSize: '9px', textTransform: 'uppercase', color: '#A8A29E', fontWeight: '800', writingMode: 'vertical-rl', letterSpacing: '2px', margin: '8px 0' }}>
-            BRIDGE
-          </span>
-
-          {/* Bottom line segment */}
-          <div
-            style={{
-              width: '2px',
-              flex: 1,
-              background: 'linear-gradient(to bottom, transparent, rgba(180, 83, 9, 0.3) 30%, rgba(15, 118, 110, 0.3) 70%, transparent)',
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            <div style={{ position: 'absolute', left: '-3px', width: '8px', height: '8px', borderRadius: '50%', background: '#B45309', animation: 'dotFlowDown 2.8s ease-in-out infinite 0.4s', boxShadow: '0 0 8px #B45309' }} />
-            <div style={{ position: 'absolute', left: '-3px', width: '6px', height: '6px', borderRadius: '50%', background: '#0F766E', animation: 'dotFlowUp 3.2s ease-in-out infinite 1.2s', boxShadow: '0 0 6px #0F766E' }} />
-          </div>
-        </div>
-
-        {/* ============================================================ */}
-        {/* RIGHT: DOCTOR / STAFF STATION (golden amber glassmorphism)   */}
-        {/* ============================================================ */}
-        <div
-          style={{
-            background: 'linear-gradient(145deg, rgba(255, 255, 255, 0.85) 0%, rgba(254, 243, 199, 0.55) 100%)',
-            border: '1.5px solid rgba(217, 119, 6, 0.22)',
-            backdropFilter: 'blur(16px)',
-            borderRadius: '22px',
-            padding: '24px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '18px',
-            boxShadow: '0 8px 25px rgba(180, 83, 9, 0.05)',
-          }}
-        >
-          {/* Doctor Station Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span
-              style={{
-                fontSize: '13px',
-                textTransform: 'uppercase',
-                fontWeight: '800',
-                color: '#B45309',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                letterSpacing: '0.5px',
-              }}
-            >
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: '#B45309',
-                  animation: 'pulseBeacon 2s ease-in-out infinite 0.5s',
-                  display: 'inline-block',
-                }}
-              />
-              <Stethoscope size={16} /> DOCTOR STATION
-            </span>
-            <span
-              style={{
-                fontSize: '11px',
-                padding: '4px 10px',
-                borderRadius: '8px',
-                background: 'rgba(245, 158, 11, 0.15)',
-                color: '#92400E',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
-                fontWeight: '700',
-              }}
-            >
-              Two-Way Audio + Avatar
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-hairline)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: '700', color: 'var(--brand-amber)' }}>
+              <Stethoscope size={16} />
+              <span>Clinician Console</span>
+            </div>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '600' }}>
+              Bilingual Speech + Sign Output
             </span>
           </div>
 
-          {/* Bilingual Patient Statement Display */}
+          {/* Synthesized Statement Card */}
           <div
             style={{
-              padding: '18px',
-              borderRadius: '16px',
-              background: 'rgba(255, 255, 255, 0.8)',
-              border: '1px solid rgba(217, 180, 130, 0.4)',
+              padding: '16px',
+              borderRadius: '12px',
+              background: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
               display: 'flex',
               flexDirection: 'column',
               gap: '12px',
-              boxShadow: '0 4px 14px rgba(180, 83, 9, 0.04)',
             }}
           >
-            {/* English Synthesized Statement */}
             <div>
-              <span style={{ fontSize: '11px', textTransform: 'uppercase', color: '#78716C', fontWeight: '800', letterSpacing: '0.5px' }}>
-                Synthesized Patient Statement (English):
+              <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: '700', letterSpacing: '0.04em' }}>
+                Patient Statement (English)
               </span>
-              <p style={{ fontSize: '16px', fontWeight: '700', color: '#1C1917', margin: '5px 0 0', lineHeight: 1.45 }}>
+              <p style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-primary)', margin: '4px 0 0', lineHeight: 1.45 }}>
                 &ldquo;{synthesizedText}&rdquo;
               </p>
             </div>
 
-            <div style={{ height: '1px', background: 'rgba(217, 180, 130, 0.4)' }} />
+            <div style={{ height: '1px', background: 'var(--border-hairline)' }} />
 
-            {/* Regional Translation */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11px', textTransform: 'uppercase', color: '#78716C', fontWeight: '800', letterSpacing: '0.5px' }}>
-                  Regional Medical Translation:
+                <span style={{ fontSize: '11px', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: '700', letterSpacing: '0.04em' }}>
+                  Regional Translation
                 </span>
                 <button
                   type="button"
                   onClick={() => handlePlayAudio(translatedResult)}
                   style={{
-                    display: 'flex',
+                    display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px',
-                    padding: '5px 12px',
-                    borderRadius: '8px',
-                    background: isPlayingAudio ? '#DC2626' : '#B45309',
-                    color: '#FFF',
-                    border: 'none',
+                    padding: '5px 11px',
+                    borderRadius: '7px',
+                    background: isPlayingAudio ? '#DC2626' : 'var(--brand-amber)',
+                    color: '#FFFFFF',
                     fontSize: '11px',
-                    fontWeight: '800',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                    boxShadow: '0 2px 8px rgba(180, 83, 9, 0.2)',
+                    fontWeight: '700',
                   }}
                 >
                   <Volume2 size={13} />
-                  {isPlayingAudio ? 'Stop Audio' : '🔊 Listen (Edge-TTS)'}
+                  {isPlayingAudio ? 'Stop Audio' : 'Play Audio'}
                 </button>
               </div>
-
-              <p style={{ fontSize: '18px', fontWeight: '800', color: '#B45309', margin: 0, lineHeight: 1.45 }}>
+              <p style={{ fontSize: '17px', fontWeight: '700', color: 'var(--brand-amber)', margin: 0, lineHeight: 1.45 }}>
                 {translatedResult}
               </p>
 
-              {/* Audio EQ Animation */}
               {isPlayingAudio && (
                 <div style={{ marginTop: '10px' }}>
-                  <AudioWaveVisualizer isActive={isPlayingAudio} label="Broadcasting Neural Speech" mode="output" />
+                  <AudioWaveVisualizer isActive={isPlayingAudio} label="Speaking Translation" mode="output" />
                 </div>
               )}
             </div>
 
-            {/* SHA-256 Stamp */}
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '11px',
-                color: '#15803D',
-                paddingTop: '8px',
-                borderTop: '1px dashed rgba(217, 180, 130, 0.4)',
-                fontWeight: '700',
-              }}
-            >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--status-success)', paddingTop: '8px', borderTop: '1px solid var(--border-hairline)', fontWeight: '600' }}>
               <ShieldCheck size={14} />
-              <span>SHA-256 Digital Tamper-Proof Signature · FHIR v4.0.1 Verified</span>
+              <span>FHIR R4 Audit Verified · Tamper-Proof Record</span>
             </div>
           </div>
 
-          {/* Quick Doctor Response Chips */}
+          {/* Quick Clinician Inquiries */}
           <div>
-            <span style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', marginBottom: '8px', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              ⚡ 1-Tap Physician Inquiries:
+            <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-muted)', marginBottom: '8px', display: 'block', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Quick Physician Prompts
             </span>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '8px',
-              }}
-            >
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               {DOCTOR_QUICK_PROMPTS.map((prompt, idx) => (
                 <button
                   key={idx}
                   type="button"
-                  className="kiosk-quick-prompt-btn"
                   onClick={() => {
                     setDoctorSpeechInput(prompt.text);
                     handleDoctorToGloss();
                   }}
                   style={{
-                    padding: '11px 13px',
-                    borderRadius: '12px',
-                    background: 'rgba(255, 255, 255, 0.75)',
-                    border: '1px solid rgba(217, 180, 130, 0.4)',
-                    color: '#1C1917',
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    background: 'var(--bg-canvas)',
+                    border: '1px solid var(--border-hairline)',
+                    color: 'var(--text-primary)',
                     fontSize: '12px',
-                    fontWeight: '700',
-                    cursor: 'pointer',
+                    fontWeight: '600',
                     textAlign: 'left',
-                    transition: 'all 0.2s',
                   }}
                 >
                   {prompt.label}
@@ -974,71 +549,64 @@ export default function HospitalKiosk({
             </div>
           </div>
 
-          {/* Doctor Input Textbox */}
-          <div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="text"
-                value={doctorSpeechInput}
-                onChange={(e) => setDoctorSpeechInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleDoctorToGloss()}
-                placeholder="Doctor response (e.g. Please sit, where does it hurt?)"
-                style={{
-                  flex: 1,
-                  padding: '12px 16px',
-                  borderRadius: '12px',
-                  background: 'rgba(255, 255, 255, 0.85)',
-                  border: '1.5px solid rgba(217, 119, 6, 0.3)',
-                  color: '#1C1917',
-                  fontSize: '13px',
-                  outline: 'none',
-                  fontWeight: '600',
-                }}
-              />
-              <button
-                type="button"
-                onClick={handleDoctorToGloss}
-                style={{
-                  padding: '12px 20px',
-                  borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-                  color: '#FFF',
-                  fontWeight: '800',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: '0 4px 14px rgba(180, 83, 9, 0.25)',
-                }}
-              >
-                <Send size={15} /> Send
-              </button>
-            </div>
+          {/* Doctor Reply Bar */}
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              type="text"
+              value={doctorSpeechInput}
+              onChange={(e) => setDoctorSpeechInput(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleDoctorToGloss()}
+              placeholder="Type doctor response to translate into ISL sequence..."
+              style={{
+                flex: 1,
+                padding: '10px 14px',
+                borderRadius: '8px',
+                background: '#FFFFFF',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+                fontSize: '13px',
+              }}
+            />
+            <button
+              type="button"
+              onClick={handleDoctorToGloss}
+              style={{
+                padding: '10px 16px',
+                borderRadius: '8px',
+                background: 'var(--brand-amber)',
+                color: '#FFFFFF',
+                fontWeight: '700',
+                fontSize: '13px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+              }}
+            >
+              <Send size={14} /> Send
+            </button>
           </div>
 
-          {/* Two-Way Sign Video Playlist Sequencer */}
+          {/* Doctor-to-Sign Sequence Playlist */}
           <div
             style={{
-              padding: '18px',
-              borderRadius: '16px',
-              background: 'rgba(255, 255, 255, 0.75)',
-              border: '1px solid rgba(217, 180, 130, 0.4)',
+              padding: '14px',
+              borderRadius: '12px',
+              background: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '12px',
-              boxShadow: '0 4px 14px rgba(180, 83, 9, 0.04)',
+              gap: '10px',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
               <div>
-                <span style={{ fontSize: '12px', color: '#B45309', fontWeight: '800' }}>
-                  Two-Way Sign Sequencer (Avatar Clip Playlist):
-                </span>
+                <div style={{ fontSize: '12px', color: 'var(--text-primary)', fontWeight: '700' }}>
+                  ISL Sign Sequence Output
+                </div>
                 {doctorGrammarGloss && (
-                  <p style={{ fontSize: '11px', color: '#78716C', margin: '2px 0 0' }}>
-                    SOV Grammar: <strong style={{ color: '#B45309' }}>{doctorGrammarGloss}</strong>
-                  </p>
+                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    SOV Grammar: <strong style={{ color: 'var(--brand-amber)' }}>{doctorGrammarGloss}</strong>
+                  </div>
                 )}
               </div>
 
@@ -1047,26 +615,23 @@ export default function HospitalKiosk({
                 onClick={handleStartSequencePlay}
                 disabled={doctorGlosses.length === 0}
                 style={{
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  padding: '6px 14px',
-                  borderRadius: '8px',
-                  background: isPlayingSequence ? '#15803D' : '#0F766E',
-                  color: '#FFF',
-                  border: 'none',
+                  padding: '6px 12px',
+                  borderRadius: '7px',
+                  background: isPlayingSequence ? 'var(--status-success)' : 'var(--brand-teal)',
+                  color: '#FFFFFF',
                   fontSize: '11px',
-                  fontWeight: '800',
-                  cursor: 'pointer',
+                  fontWeight: '700',
                 }}
               >
                 <Play size={11} />
-                {isPlayingSequence ? `Playing Clip #${activeClipIndex + 1}...` : 'Play All Clips'}
+                {isPlayingSequence ? `Playing ${activeClipIndex + 1}/${doctorGlosses.length}` : 'Play Sequence'}
               </button>
             </div>
 
-            {/* Gloss Chips */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
               {doctorGlosses.map((g, idx) => {
                 const isCurrent = activeClipIndex === idx;
                 return (
@@ -1077,53 +642,46 @@ export default function HospitalKiosk({
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '6px',
-                      padding: '7px 14px',
-                      borderRadius: '10px',
-                      background: isCurrent
-                        ? 'linear-gradient(135deg, #FDE68A 0%, #F59E0B 100%)'
-                        : 'rgba(255, 255, 255, 0.85)',
-                      color: isCurrent ? '#000' : '#78716C',
-                      border: `1px solid ${isCurrent ? '#B45309' : 'rgba(217, 180, 130, 0.4)'}`,
+                      gap: '5px',
+                      padding: '6px 11px',
+                      borderRadius: '7px',
+                      background: isCurrent ? 'var(--brand-amber-light)' : '#FFFFFF',
+                      color: isCurrent ? 'var(--brand-amber)' : 'var(--text-secondary)',
+                      border: `1px solid ${isCurrent ? 'var(--brand-amber)' : 'var(--border-strong)'}`,
                       fontSize: '12px',
-                      fontWeight: '800',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s',
-                      transform: isCurrent ? 'scale(1.04)' : 'none',
-                      boxShadow: isCurrent ? '0 4px 12px rgba(180, 83, 9, 0.25)' : 'none',
+                      fontWeight: '700',
                     }}
                   >
-                    <span>🎬 {idx + 1}. {g}</span>
-                    {isCurrent && <span style={{ fontSize: '10px', color: '#92400E' }}>● Active</span>}
+                    <span>{idx + 1}. {g}</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Avatar Viewport */}
             {activeClipIndex >= 0 && (
               <div
                 style={{
-                  padding: '12px 16px',
-                  borderRadius: '12px',
-                  background: 'rgba(254, 243, 199, 0.6)',
-                  border: '1px dashed rgba(217, 119, 6, 0.4)',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--border-hairline)',
                   fontSize: '12px',
-                  color: '#92400E',
+                  color: 'var(--text-primary)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                 }}
               >
                 <span>
-                  <strong>Avatar Gesture Viewport:</strong> Rendering sign gesture for &ldquo;
-                  <span style={{ color: '#B45309', fontWeight: '800' }}>{doctorGlosses[activeClipIndex]}</span>&rdquo;
+                  Rendering ISL Sign: <strong style={{ color: 'var(--brand-amber)' }}>{doctorGlosses[activeClipIndex]}</strong>
                 </span>
-                <span style={{ color: '#78716C', fontSize: '11px', fontWeight: '700' }}>ISL Dictionary Frame 30/30 · 60 FPS</span>
+                <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontFamily: 'var(--font-mono)' }}>
+                  Step {activeClipIndex + 1} / {doctorGlosses.length}
+                </span>
               </div>
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

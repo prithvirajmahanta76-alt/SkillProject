@@ -1,22 +1,42 @@
-/* SignBridge Universal — Warm Cream & Golden Medical Accessibility Theme */
+/* SignBridge Clinical OS — Real-World Enterprise Medical Design System */
 :root {
-  --bg-primary: #FAF6ED;       /* Warm Cream / Ivory with Golden undertone */
-  --bg-secondary: #F3EBDD;     /* Soft Warm Golden Cream */
-  --bg-card: #FFFFFF;          /* Pure Porcelain White */
-  --bg-card-hover: #FDFBF6;    /* Subtle Warm Hover */
-  --border: #E5DECE;           /* Warm Golden-Champagne Border */
-  --border-focus: #B45309;     /* Deep Warm Amber */
-  --text-primary: #1C1917;     /* Warm Charcoal / Stone 900 (High-Contrast AAA) */
-  --text-secondary: #57534E;   /* Warm Slate / Stone 600 */
-  --text-muted: #8C857B;       /* Warm Taupe / Stone 500 */
-  
-  --accent-yellow: #B45309;    /* Rich Golden Amber */
-  --accent-cyan: #0F766E;      /* Clinical Deep Teal */
-  --accent-red: #DC2626;       /* Medical Emergency Crimson */
-  --accent-green: #15803D;     /* Clinical Emerald Green */
+  --bg-canvas: #F6F5F1;         /* Clean Warm Alabaster Canvas */
+  --bg-surface: #FFFFFF;        /* Pure Crisp Surface */
+  --bg-subtle: #F0EDE6;         /* Soft Neutral Tint */
+  --bg-hover: #FAF9F6;
 
-  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --border-hairline: #E4E0D8;
+  --border-strong: #D1CBC0;
+  --border-focus: #0F766E;
+
+  --text-primary: #18181B;      /* Crisp Zinc 900 */
+  --text-secondary: #52525B;    /* Zinc 600 */
+  --text-muted: #71717A;        /* Zinc 500 */
+
+  --brand-teal: #0F766E;        /* Primary Clinical Teal */
+  --brand-teal-light: #F0FDFA;
+  --brand-amber: #B45309;       /* Secondary Warm Amber */
+  --brand-amber-light: #FFFBEB;
+  --status-danger: #DC2626;
+  --status-success: #15803D;
+
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --shadow-md: 0 4px 12px rgba(24, 24, 27, 0.05), 0 1px 3px rgba(24, 24, 27, 0.03);
+  --shadow-lg: 0 12px 28px rgba(24, 24, 27, 0.08);
+
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Backward-compatible variable aliases */
+  --bg-primary: var(--bg-canvas);
+  --bg-secondary: var(--bg-subtle);
+  --bg-card: var(--bg-surface);
+  --bg-card-hover: var(--bg-hover);
+  --border: var(--border-hairline);
+  --accent-yellow: var(--brand-amber);
+  --accent-cyan: var(--brand-teal);
+  --accent-red: var(--status-danger);
+  --accent-green: var(--status-success);
 }
 
 * {
@@ -27,9 +47,7 @@
 
 body {
   font-family: var(--font-sans);
-  background-color: var(--bg-primary);
-  background-image: radial-gradient(ellipse at 50% 0%, #FFFDF8 0%, #FAF6EA 45%, #F3EBDD 100%);
-  background-attachment: fixed;
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -45,131 +63,65 @@ button {
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
-  outline: 3px solid var(--border-focus);
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
 
-/* Accessible Touch Target Standard: >= 60px */
-.touch-target-lg {
-  min-height: 64px;
-  min-width: 64px;
+/* Subtle refined scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #D4D0C7;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A8A29E;
 }
 
-/* Strobe Alert Effect for Instant 1-Tap SOS */
+.touch-target-lg {
+  min-height: 52px;
+  min-width: 52px;
+}
+
+/* Emergency Strobe (only active when SOS banner triggered) */
 @keyframes emergency-strobe {
   0%, 100% {
-    box-shadow: inset 0 0 0 8px #DC2626, 0 0 50px rgba(220, 38, 38, 0.4);
-    background-color: rgba(220, 38, 38, 0.08);
+    background-color: #DC2626;
   }
   50% {
-    box-shadow: inset 0 0 0 8px #B45309, 0 0 60px rgba(180, 83, 9, 0.4);
-    background-color: rgba(180, 83, 9, 0.08);
+    background-color: #B91C1C;
   }
 }
 
 .sos-strobe-active {
-  animation: emergency-strobe 0.8s infinite ease-in-out;
-}
-
-/* Subtle warm golden glow utilities */
-.glow-cyan {
-  box-shadow: 0 0 15px rgba(15, 118, 110, 0.25);
-}
-
-.glow-yellow {
-  box-shadow: 0 0 15px rgba(180, 83, 9, 0.25);
-}
-
-@keyframes dwell-ring {
-  0% { transform: scale(0.98); opacity: 0.8; }
-  50% { transform: scale(1.02); opacity: 1; }
-  100% { transform: scale(0.98); opacity: 0.8; }
-}
-
-@keyframes laser-sweep {
-  0% { transform: translateY(0); opacity: 0.4; }
-  50% { opacity: 0.9; }
-  100% { transform: translateY(180px); opacity: 0.4; }
+  animation: emergency-strobe 1s infinite ease-in-out;
 }
 
 @keyframes pulse-soft {
-  0%, 100% { transform: scale(1); opacity: 0.95; }
-  50% { transform: scale(1.05); opacity: 1; }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
 }
 
-/* ── Liquid Aurora Mesh & Glass Animations ── */
-@keyframes floatOrb1 {
-  0%, 100% { transform: translate(0px, 0px) scale(1); }
-  33% { transform: translate(60px, -40px) scale(1.12); }
-  66% { transform: translate(-40px, 50px) scale(0.92); }
+.sb-surface {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
 }
 
-@keyframes floatOrb2 {
-  0%, 100% { transform: translate(0px, 0px) scale(1); }
-  33% { transform: translate(-50px, 60px) scale(1.15); }
-  66% { transform: translate(40px, -30px) scale(0.88); }
-}
-
-@keyframes floatOrb3 {
-  0%, 100% { transform: translate(0px, 0px) scale(1); }
-  50% { transform: translate(50px, 40px) scale(1.18); }
-}
-
-/* Rotating Glowing Border Beam */
-@keyframes borderBeamRotate {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-.border-beam-container {
-  position: relative;
-  overflow: hidden;
-}
-
-.border-beam-container::before {
-  content: '';
-  position: absolute;
-  inset: -150%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    transparent 280deg,
-    rgba(217, 119, 6, 0.8) 320deg,
-    rgba(245, 158, 11, 1) 345deg,
-    transparent 360deg
-  );
-  animation: borderBeamRotate 5s linear infinite;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.border-beam-content {
-  position: relative;
-  z-index: 1;
-}
-
-/* 3D Card Hover Lift & Glare */
 .glass-card-hover {
-  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.28s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .glass-card-hover:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 20px 40px -15px rgba(180, 83, 9, 0.12), 0 0 1px 1px rgba(217, 180, 130, 0.45);
-  border-color: rgba(217, 119, 6, 0.5) !important;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-strong) !important;
 }
-
-/* Kinetic Soundwave Equalizer Bars */
-@keyframes waveBar1 { 0%, 100% { height: 6px; } 50% { height: 28px; } }
-@keyframes waveBar2 { 0%, 100% { height: 18px; } 50% { height: 8px; } }
-@keyframes waveBar3 { 0%, 100% { height: 10px; } 50% { height: 32px; } }
-@keyframes waveBar4 { 0%, 100% { height: 24px; } 50% { height: 12px; } }
-@keyframes waveBar5 { 0%, 100% { height: 8px; } 50% { height: 26px; } }
-
-/* Micro-grain texture overlay */
-.micro-grain-overlay {
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.03'/%3E%3C/svg%3E");
-  pointer-events: none;
-}
-
