@@ -249,23 +249,17 @@ export default function SosGrid({
 
       <div
         style={{
-          background: 'radial-gradient(ellipse at 15% 15%, rgba(239, 68, 68, 0.08) 0%, transparent 55%), radial-gradient(ellipse at 85% 85%, rgba(180, 83, 9, 0.08) 0%, transparent 55%), linear-gradient(135deg, #FAF6EE 0%, #F5ECE0 50%, #EFE3D3 100%)',
-          borderRadius: '24px',
-          border: sosActive ? '2px solid rgba(220, 38, 38, 0.85)' : '1px solid rgba(255, 255, 255, 0.9)',
-          padding: '30px',
+          background: 'var(--bg-surface)',
+          borderRadius: '16px',
+          border: sosActive ? '2px solid #DC2626' : '1px solid var(--border-hairline)',
+          padding: '24px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '24px',
-          animation: sosActive ? 'alertBorder 1.5s ease-in-out infinite' : 'none',
-          transition: 'all 0.3s ease',
-          boxShadow: sosActive
-            ? '0 25px 60px -15px rgba(220, 38, 38, 0.2), 0 0 40px rgba(220, 38, 38, 0.15)'
-            : '0 25px 60px -15px rgba(180, 83, 9, 0.08), 0 0 1px 1px rgba(217, 180, 130, 0.25)',
-          backdropFilter: 'blur(24px)',
-          color: '#1C1917',
-          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+          gap: '20px',
+          transition: 'all 0.2s ease',
+          boxShadow: sosActive ? '0 12px 32px rgba(220, 38, 38, 0.14)' : 'var(--shadow-sm)',
+          color: 'var(--text-primary)',
           position: 'relative',
-          overflow: 'hidden',
         }}
       >
         {/* ── Header ── */}
@@ -304,15 +298,15 @@ export default function SosGrid({
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <h2
                   style={{
-                    fontSize: '22px',
+                    fontSize: '20px',
                     fontWeight: '800',
                     margin: 0,
                     color: '#B91C1C',
-                    letterSpacing: '0.04em',
+                    letterSpacing: '0.02em',
                     textTransform: 'uppercase',
                   }}
                 >
-                  🚨 EMERGENCY DISPATCH
+                  Emergency Dispatch Console
                 </h2>
 
                 <span

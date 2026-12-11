@@ -23,6 +23,7 @@ import { speakTextAloud, stopAudioPlayback } from './services/audioPlayer';
 import HospitalKiosk from './components/HospitalKiosk';
 import AbhaSmartCardModal from './components/AbhaSmartCardModal';
 import OpdSlipModal from './components/OpdSlipModal';
+import PatientRegistryModal from './components/PatientRegistryModal';
 import FloatingBilingualCaptions from './components/FloatingBilingualCaptions';
 import ErrorBoundary from './components/ErrorBoundary';
 import OfflineIndicator from './components/OfflineIndicator';
@@ -91,12 +92,37 @@ export default function App() {
     }
   };
 
-  // Clinical Documents & Telemetry States (Phase 3)
+  // Clinical Documents, Active Patient Registry & Telemetry States
   const [showAbhaModal, setShowAbhaModal] = useState(false);
   const [showOpdModal, setShowOpdModal] = useState(false);
+  const [showPatientModal, setShowPatientModal] = useState(false);
+  const [activePatient, setActivePatient] = useState({
+    id: 'PAT-9842',
+    name: 'Rahul Sahoo',
+    abha_id: '91-4829-1039-4820',
+    age: 28,
+    blood_group: 'O+',
+    disability_type: 'Deaf & Speech Impaired (ISL Primary)',
+    allergies: ['Penicillin', 'Amoxicillin'],
+    chronic_conditions: ['Mild Bronchial Asthma'],
+  });
   const [currentConsultId, setCurrentConsultId] = useState('OPD-CIVIL-1794156577');
   const [impactData, setImpactData] = useState(null);
   const [loadingImpact, setLoadingImpact] = useState(false);
+
+  // Sync default patient from live backend SQLite registry on mount
+  useEffect(() => {
+    let mounted = true;
+    api.getPatients()
+      .then((list) => {
+        if (mounted && Array.isArray(list) && list.length > 0) {
+          const preferred = list.find((p) => p.id === 'PAT-9842') || list[0];
+          setActivePatient(preferred);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   // Phase 4 Clinical States
   const [doctorSignClips, setDoctorSignClips] = useState([]);
@@ -108,7 +134,7 @@ export default function App() {
   const handleAnalyzeCough = async (preset = 'WHEEZE_ASTHMA') => {
     setIsAnalyzingCough(true);
     try {
-      const res = await api.analyzeCough(preset, null, 'PAT-9842');
+      const res = await api.analyzeCough(preset, null, activePatient.id);
       setCoughResult(res);
     } catch {
       setCoughResult({
@@ -163,11 +189,12 @@ export default function App() {
   }, [activeTab, impactData]);
 
   // Trigger Gemini Synthesis
-  const handleSynthesizeTokens = async () => {
+  const handleSynthesizeTokens = async (tokensOverride = null) => {
     setIsTranslating(true);
+    const tokensToUse = Array.isArray(tokensOverride) ? tokensOverride : accumulatedTokens;
     try {
       const langShort = selectedLanguage.split('-')[0];
-      const result = await api.synthesizeSentence(accumulatedTokens, langShort);
+      const result = await api.synthesizeSentence(tokensToUse, langShort, 'emergency_room', activePatient.id);
       setSynthesizedText(result.natural_sentence);
       setTranslatedResult(result.translated_text);
     } catch {
@@ -232,12 +259,12 @@ export default function App() {
         typeof capturedImageBase64 === 'string' && capturedImageBase64.length > 50
           ? capturedImageBase64
           : 'dummy_base64_data';
-      const result = await api.scanMedicine(payloadImage, selectedLanguage.split('-')[0]);
+      const result = await api.scanMedicine(payloadImage, selectedLanguage.split('-')[0], activePatient.id);
       setVisionResult(result);
 
       // Automatic Drug-Drug Interaction check against active regimen
       try {
-        const ddi = await api.checkDDI([result.medicine_name || 'Ibuprofen 400mg'], ['Amlodipine 5mg'], 'PAT-9842');
+        const ddi = await api.checkDDI([result.medicine_name || 'Ibuprofen 400mg'], ['Amlodipine 5mg'], activePatient.id);
         setDdiResult(ddi);
       } catch (ddiErr) {
         console.warn('DDI check fallback:', ddiErr);
@@ -399,15 +426,26 @@ export default function App() {
             </div>
           </div>
 
-          {/* Active Patient Record Pill */}
-          <div style={{ marginLeft: '12px', padding: '5px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
-            <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>Rahul Sahoo</span>
+          {/* Active Patient Record Pill (Click to Switch / Register Real Patients) */}
+          <button
+            type="button"
+            onClick={() => setShowPatientModal(true)}
+            title="Switch active patient or register new patient"
+            style={{ marginLeft: '12px', padding: '5px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', cursor: 'pointer' }}
+          >
+            <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{activePatient.name}</span>
             <span style={{ color: 'var(--text-muted)' }}>·</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>PAT-9842</span>
-            <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA', fontSize: '10px', fontWeight: '700' }}>
-              Penicillin Allergy
-            </span>
-          </div>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>{activePatient.id}</span>
+            {Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 ? (
+              <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA', fontSize: '10px', fontWeight: '700' }}>
+                {activePatient.allergies[0]} Allergy
+              </span>
+            ) : (
+              <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F0FDF4', color: '#15803D', border: '1px solid #BBF7D0', fontSize: '10px', fontWeight: '700' }}>
+                No Known Allergies
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Right: Language Segmented Switch + Documents + Clock */}
@@ -745,14 +783,37 @@ export default function App() {
         onReplayAudio={() => handlePlayAudio(translatedResult)}
       />
 
-      {/* MODAL 1: 3D FLIPPABLE OFFICIAL ABHA SMART CARD (Feature 5) */}
+      {/* MODAL 1: 3D FLIPPABLE OFFICIAL ABHA SMART CARD */}
       {showAbhaModal && (
-        <AbhaSmartCardModal onClose={() => setShowAbhaModal(false)} />
+        <AbhaSmartCardModal
+          onClose={() => setShowAbhaModal(false)}
+          patientData={{
+            name: activePatient.name,
+            abhaNumber: activePatient.abha_id,
+            abhaAddress: `${activePatient.name.toLowerCase().replace(/\s+/g, '.')}@abdm`,
+            dob: `${activePatient.age} yrs`,
+            gender: 'Verified Patient',
+            bloodGroup: activePatient.blood_group || 'O+',
+            phone: '+91 98421-99210',
+            allergies: activePatient.allergies?.length ? activePatient.allergies.join(', ') : 'None Documented',
+            emergencyContact: 'Civil Hospital Emergency Desk',
+            hospital: 'Govt. Civil Hospital · Outpatient Unit 4',
+          }}
+        />
       )}
 
-      {/* MODAL 2: BILINGUAL THERMAL OPD CONSULTATION SLIP (Feature 5) */}
+      {/* MODAL 2: BILINGUAL THERMAL OPD CONSULTATION SLIP */}
       {showOpdModal && (
         <OpdSlipModal onClose={() => setShowOpdModal(false)} />
+      )}
+
+      {/* MODAL 3: LIVE MULTI-PATIENT REGISTRY & INTAKE */}
+      {showPatientModal && (
+        <PatientRegistryModal
+          activePatient={activePatient}
+          onSelectPatient={(p) => setActivePatient(p)}
+          onClose={() => setShowPatientModal(false)}
+        />
       )}
     </div>
   );

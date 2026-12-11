@@ -167,20 +167,16 @@ export default function BlindAssistant({
   return (
     <div
       style={{
-        background: 'rgba(255, 255, 255, 0.72)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderRadius: '24px',
-        border: '1px solid rgba(255, 255, 255, 0.9)',
-        padding: '28px',
-        boxShadow: '0 25px 60px -15px rgba(180, 83, 9, 0.08), 0 0 1px 1px rgba(217, 180, 130, 0.25)',
+        background: 'var(--bg-surface)',
+        borderRadius: '16px',
+        border: '1px solid var(--border-hairline)',
+        padding: '24px',
+        boxShadow: 'var(--shadow-sm)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '24px',
-        color: '#1C1917',
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        gap: '20px',
+        color: 'var(--text-primary)',
         position: 'relative',
-        overflow: 'hidden',
       }}
     >
       {/* Keyframe Animations */}
@@ -394,8 +390,8 @@ export default function BlindAssistant({
             <div style={{ fontSize: '13px', color: '#57534E', marginTop: '3px' }}>
               Extracts drug name, strength, expiry safety, and drug interactions.
             </div>
-            <span style={{ fontSize: '12px', fontWeight: '800', color: '#B45309', marginTop: '6px', display: 'inline-block' }}>
-              {isScanning ? '🔍 Inspecting with Gemini Vision...' : '➔ Tap or Hold Blister Strip to Camera'}
+            <span style={{ fontSize: '12px', fontWeight: '700', color: '#B45309', marginTop: '6px', display: 'inline-block' }}>
+              {isScanning ? 'Inspecting with Gemini Vision...' : 'Tap or Hold Blister Strip to Camera'}
             </span>
           </div>
         </button>

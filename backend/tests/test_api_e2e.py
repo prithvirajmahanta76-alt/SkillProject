@@ -169,3 +169,49 @@ def test_seeded_consultation_and_speech_tts_flag():
     )
     assert r_tts.status_code == 200
     assert "is_live_audio" in r_tts.json()
+
+
+def test_dynamic_patient_registration_and_allergy_propagation():
+    r_create = _run(
+        _req(
+            "POST",
+            "/api/consultation/patients",
+            json={
+                "name": "Meera Nair",
+                "age": 41,
+                "blood_group": "A+",
+                "disability_type": "Blind / Low-Vision",
+                "allergies": ["Ibuprofen"],
+                "chronic_conditions": ["Hypertension"],
+            },
+        )
+    )
+    assert r_create.status_code == 201
+    created = r_create.json()
+    new_pid = created["id"]
+    assert created["name"] == "Meera Nair"
+    assert "Ibuprofen" in created["allergies"]
+
+    # Confirm patient appears in live SQLite directory
+    r_list = _run(_req("GET", "/api/consultation/patients"))
+    assert r_list.status_code == 200
+    assert any(p["id"] == new_pid for p in r_list.json())
+
+    # Confirm newly registered patient's Ibuprofen allergy blocks Ibuprofen in /translate/synthesize
+    r_synth = _run(
+        _req(
+            "POST",
+            "/api/translate/synthesize",
+            json={
+                "tokens": ["I", "HEADACHE"],
+                "target_language": "en",
+                "patient_id": new_pid,
+                "doctor_prescribed_drug": "Ibuprofen 400mg",
+            },
+        )
+    )
+    assert r_synth.status_code == 200
+    alert = r_synth.json()["clinical_safety_alert"]
+    assert alert is not None
+    assert alert["has_allergy_conflict"] is True
+    assert alert["allergen_detected"] == "Ibuprofen"

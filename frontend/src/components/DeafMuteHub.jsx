@@ -72,18 +72,18 @@ export default function DeafMuteHub({
 
   const CATEGORIES = [
     { id: 'ALL', label: 'All Signs (22)' },
-    { id: 'SYMPTOMS', label: '⚡ Symptoms & Pain (7)' },
-    { id: 'CLINICAL', label: '🩺 Clinical Requests (5)' },
-    { id: 'NEEDS', label: '💧 Patient Needs (5)' },
-    { id: 'RESPONSES', label: '💬 Responses & Query (5)' },
+    { id: 'SYMPTOMS', label: 'Symptoms & Pain (7)' },
+    { id: 'CLINICAL', label: 'Clinical Requests (5)' },
+    { id: 'NEEDS', label: 'Patient Needs (5)' },
+    { id: 'RESPONSES', label: 'Responses & Query (5)' },
   ];
 
   // 1-Tap Rapid Clinical Sentence Templates
   const QUICK_TEMPLATES = [
-    { label: '⚡ Severe Stomach Pain', tokens: ['I', 'STOMACH', 'PAIN'] },
-    { label: '🫁 Cannot Breathe / Urgent', tokens: ['I', 'BREATHING', 'HELP'] },
-    { label: '💊 Need Regular Pills', tokens: ['I', 'MEDICINE', 'PLEASE'] },
-    { label: '🚻 Need Restroom Assist', tokens: ['HELP', 'RESTROOM', 'WHEELCHAIR'] },
+    { label: 'Severe Stomach Pain', tokens: ['I', 'STOMACH', 'PAIN'] },
+    { label: 'Cannot Breathe / Urgent', tokens: ['I', 'BREATHING', 'HELP'] },
+    { label: 'Need Regular Pills', tokens: ['I', 'MEDICINE', 'PLEASE'] },
+    { label: 'Need Restroom Assist', tokens: ['HELP', 'RESTROOM', 'WHEELCHAIR'] },
   ];
 
   const filteredVocab = selectedCategory === 'ALL'
@@ -114,43 +114,26 @@ export default function DeafMuteHub({
   return (
     <div
       style={{
-        background: 'rgba(255, 255, 255, 0.72)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderRadius: '24px',
-        border: '1px solid rgba(255, 255, 255, 0.9)',
-        padding: '28px',
-        boxShadow: '0 25px 60px -15px rgba(180, 83, 9, 0.08), 0 0 1px 1px rgba(217, 180, 130, 0.25)',
+        background: 'var(--bg-surface)',
+        borderRadius: '16px',
+        border: '1px solid var(--border-hairline)',
+        padding: '24px',
+        boxShadow: 'var(--shadow-sm)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '24px',
-        color: '#1C1917',
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        gap: '20px',
+        color: 'var(--text-primary)',
         position: 'relative',
-        overflow: 'hidden',
       }}
     >
-      {/* CSS Keyframe Animations */}
       <style>{`
-        @keyframes shimmerGlowGold {
-          0% { background-position: -200% 0; }
-          100% { background-position: 200% 0; }
-        }
-        @keyframes eqWave1 { 0% { height: 4px; } 50% { height: 18px; } 100% { height: 8px; } }
-        @keyframes eqWave2 { 0% { height: 16px; } 50% { height: 6px; } 100% { height: 22px; } }
-        @keyframes eqWave3 { 0% { height: 8px; } 50% { height: 24px; } 100% { height: 12px; } }
-        @keyframes slideInRight {
-          0% { transform: translateX(20px); opacity: 0; }
-          100% { transform: translateX(0); opacity: 1; }
-        }
         .btn-shimmer-gold {
-          background: linear-gradient(90deg, #B45309 0%, #D97706 40%, #F59E0B 70%, #B45309 100%);
-          background-size: 200% auto;
-          animation: shimmerGlowGold 3s linear infinite;
+          background: var(--brand-amber);
         }
         .sign-card-hover:hover {
-          transform: translateY(-4px) scale(1.02) !important;
-          box-shadow: 0 10px 25px rgba(180, 83, 9, 0.12), 0 0 0 1.5px rgba(180, 83, 9, 0.3) !important;
+          transform: translateY(-2px) !important;
+          box-shadow: var(--shadow-md) !important;
+          border-color: var(--brand-amber) !important;
         }
       `}</style>
 

@@ -157,23 +157,24 @@ class FHIREncounterRequest(BaseModel):
 
 
 def _check_allergy_contraindications(patient_id: Optional[str], doctor_drug: Optional[str]) -> Optional[ClinicalSafetyAlert]:
-    """Cross-references prescribed drugs against patient clinical allergy records."""
+    """Cross-references prescribed drugs against patient clinical allergy records (SQLite + baseline registry)."""
     if not patient_id or not doctor_drug:
         return None
 
-    patient_rec = PATIENT_ALLERGY_REGISTRY.get(patient_id)
+    from app.api.endpoints.consultation import get_patient_profile_by_id
+    patient_rec = get_patient_profile_by_id(patient_id) or PATIENT_ALLERGY_REGISTRY.get(patient_id)
     if not patient_rec:
         return None
 
     drug_lower = doctor_drug.lower()
-    for allergen in patient_rec["allergies"]:
+    for allergen in patient_rec.get("allergies", []):
         if allergen.lower() in drug_lower:
             return ClinicalSafetyAlert(
                 has_allergy_conflict=True,
                 severity="CRITICAL",
                 allergen_detected=allergen,
                 alert_summary=f"Patient {patient_rec['name']} (ABHA: {patient_rec['abha_id']}) has a documented {allergen} Allergy. This drug is contraindicated.",
-                safe_clinical_alternative="Discontinue medication. Consider Macrolides (Azithromycin) or consult supervising physician."
+                safe_clinical_alternative="Discontinue medication. Consider safe therapeutic alternative or consult supervising physician."
             )
     return None
 

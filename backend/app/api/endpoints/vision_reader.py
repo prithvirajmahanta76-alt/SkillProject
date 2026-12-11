@@ -314,12 +314,14 @@ async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
         _medicine_scan_counter += 1
         matched_entry = INDIAN_ESSENTIAL_DRUGS_DB.get(offline_key, INDIAN_ESSENTIAL_DRUGS_DB["paracetamol"])
 
-    # 3. Patient Allergy Contraindication Cross-Check
+    # 3. Patient Allergy Contraindication Cross-Check (SQLite dynamic lookup + fallback)
+    from app.api.endpoints.consultation import get_patient_profile_by_id
     has_allergy_risk = False
     allergy_warnings = list(
         matched_entry["warnings"] if matched_entry else gemini_result.get("warnings", [])
     )
-    patient_info = PATIENT_ALLERGY_REGISTRY.get(request.patient_id or "PAT-9842")
+    target_pid = request.patient_id or "PAT-9842"
+    patient_info = get_patient_profile_by_id(target_pid) or PATIENT_ALLERGY_REGISTRY.get(target_pid)
 
     allergy_check_tokens = []
     if matched_entry and matched_entry.get("allergy_family"):
@@ -467,10 +469,13 @@ class DDICheckResponse(BaseModel):
     description="Cross-references active medications, newly prescribed drugs, and patient allergies against CDSCO/FDA pharmacovigilance rules.",
 )
 async def check_drug_drug_interactions(request: DDICheckRequest) -> DDICheckResponse:
-    patient = PATIENT_ALLERGY_REGISTRY.get(request.patient_id or "PAT-9842", {
-        "name": "General OPD Patient",
-        "allergies": []
-    })
+    from app.api.endpoints.consultation import get_patient_profile_by_id
+    target_pid = request.patient_id or "PAT-9842"
+    patient = (
+        get_patient_profile_by_id(target_pid)
+        or PATIENT_ALLERGY_REGISTRY.get(target_pid)
+        or {"name": "General OPD Patient", "allergies": []}
+    )
 
     # Combine all drugs to check pairwise
     all_drugs = list(set([d.lower() for d in request.current_medications + request.new_prescribed_drugs]))

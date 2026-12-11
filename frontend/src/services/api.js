@@ -65,11 +65,12 @@ export const api = {
   },
 
   // 2. Gemini Translation & Grammar Synthesizer
-  synthesizeSentence: async (tokens, targetLanguage = 'hi', medicalContext = 'emergency_room') => {
+  synthesizeSentence: async (tokens, targetLanguage = 'hi', medicalContext = 'emergency_room', patientId = 'PAT-9842') => {
     const response = await client.post('/translate/synthesize', {
       tokens,
       target_language: targetLanguage,
       medical_context: medicalContext,
+      patient_id: patientId,
     });
     return response.data;
   },
@@ -83,10 +84,11 @@ export const api = {
   },
 
   // 3. Vision & OCR Reader (Blind / Low-Vision)
-  scanMedicine: async (imageBase64, preferredLanguage = 'en') => {
+  scanMedicine: async (imageBase64, preferredLanguage = 'en', patientId = 'PAT-9842') => {
     const response = await client.post('/vision/scan-medicine', {
       image_base64: imageBase64,
       preferred_language: preferredLanguage,
+      patient_id: patientId,
     });
     return response.data;
   },
@@ -355,6 +357,22 @@ export const api = {
 
   getMeshNodes: async () => {
     const response = await client.get('/disaster/mesh-nodes');
+    return response.data;
+  },
+
+  // 19. Live Multi-Patient Hospital Registry
+  getPatients: async () => {
+    const response = await client.get('/consultation/patients');
+    return response.data;
+  },
+
+  registerPatient: async (patientData) => {
+    const response = await client.post('/consultation/patients', patientData);
+    return response.data;
+  },
+
+  getPatientConsultations: async (patientId) => {
+    const response = await client.get(`/consultation/history/${patientId}`);
     return response.data;
   },
 };

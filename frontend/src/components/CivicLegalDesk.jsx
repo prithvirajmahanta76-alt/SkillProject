@@ -148,17 +148,16 @@ export default function CivicLegalDesk() {
       {/* Header Banner */}
       <div
         style={{
-          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(254, 243, 199, 0.7) 100%)',
-          backdropFilter: 'blur(20px)',
-          border: '1px solid rgba(217, 180, 130, 0.45)',
-          borderRadius: '20px',
-          padding: '22px 26px',
+          background: 'var(--bg-surface)',
+          border: '1px solid var(--border-hairline)',
+          borderRadius: '14px',
+          padding: '18px 22px',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: '16px',
-          boxShadow: '0 8px 24px rgba(180, 83, 9, 0.05)',
+          boxShadow: 'var(--shadow-sm)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>

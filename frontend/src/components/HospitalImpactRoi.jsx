@@ -65,34 +65,18 @@ export default function HospitalImpactRoi({
   return (
     <div
       style={{
-        background: 'radial-gradient(ellipse at 15% 15%, rgba(245, 158, 11, 0.1) 0%, transparent 55%), radial-gradient(ellipse at 85% 85%, rgba(180, 83, 9, 0.08) 0%, transparent 55%), linear-gradient(135deg, #FAF6EE 0%, #F5ECE0 50%, #EFE3D3 100%)',
-        borderRadius: '24px',
-        border: '1px solid rgba(255, 255, 255, 0.9)',
-        padding: '28px',
+        background: 'var(--bg-surface)',
+        borderRadius: '16px',
+        border: '1px solid var(--border-hairline)',
+        padding: '24px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '24px',
-        boxShadow: '0 25px 60px -15px rgba(180, 83, 9, 0.08), 0 0 1px 1px rgba(217, 180, 130, 0.25)',
-        backdropFilter: 'blur(24px)',
-        color: '#1C1917',
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        gap: '20px',
+        boxShadow: 'var(--shadow-sm)',
+        color: 'var(--text-primary)',
         position: 'relative',
-        overflow: 'hidden',
       }}
     >
-      {/* Decorative ambient background blur */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '-100px',
-          right: '-60px',
-          width: '320px',
-          height: '320px',
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(217, 119, 6, 0.08) 0%, transparent 70%)',
-          pointerEvents: 'none',
-        }}
-      />
 
       {/* Top Header Bar */}
       <div

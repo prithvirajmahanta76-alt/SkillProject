@@ -1265,6 +1265,125 @@ async def get_audio_prescription(consultation_id: str, request: AudioPrescriptio
     )
 
 
+def get_patient_profile_by_id(patient_id: str) -> Optional[Dict[str, Any]]:
+    """Shared SQLite lookup returning normalized patient demographics & allergy profile."""
+    if not patient_id:
+        return None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at
+            FROM patients WHERE id = ?
+        """, (patient_id,))
+        row = cursor.fetchone()
+        conn.close()
+        if not row:
+            return None
+        return {
+            "id": row[0],
+            "name": row[1],
+            "abha_id": row[2],
+            "age": row[3],
+            "blood_group": row[4],
+            "disability_type": row[5],
+            "allergies": json.loads(row[6] or "[]"),
+            "chronic_conditions": json.loads(row[7] or "[]"),
+            "created_at": row[8],
+        }
+    except Exception:
+        return None
+
+
+class PatientCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2)
+    age: int = Field(default=30, ge=0, le=120)
+    blood_group: str = Field(default="O+")
+    abha_id: Optional[str] = None
+    disability_type: str = Field(default="Deaf & Speech Impaired (ISL Primary)")
+    allergies: List[str] = Field(default_factory=list)
+    chronic_conditions: List[str] = Field(default_factory=list)
+
+
+@router.get("/patients", summary="List Registered Hospital Patients")
+async def list_patients():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at
+        FROM patients
+        ORDER BY created_at DESC
+    """)
+    rows = cursor.fetchall()
+    conn.close()
+    return [
+        {
+            "id": r[0],
+            "name": r[1],
+            "abha_id": r[2],
+            "age": r[3],
+            "blood_group": r[4],
+            "disability_type": r[5],
+            "allergies": json.loads(r[6] or "[]"),
+            "chronic_conditions": json.loads(r[7] or "[]"),
+            "created_at": r[8],
+        }
+        for r in rows
+    ]
+
+
+@router.post("/patients", status_code=status.HTTP_201_CREATED, summary="Register New Patient into SQLite Registry")
+async def register_patient(request: PatientCreateRequest):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    patient_id = f"PAT-{int(time.time() * 100) % 90000 + 1000}"
+    abha_val = request.abha_id.strip() if request.abha_id else f"91-{int(time.time()) % 9000 + 1000}-{(int(time.time() * 7)) % 9000 + 1000}-{(int(time.time() * 13)) % 9000 + 1000}"
+
+    cursor.execute("""
+        INSERT INTO patients (id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        patient_id,
+        request.name.strip(),
+        abha_val,
+        request.age,
+        request.blood_group,
+        request.disability_type,
+        json.dumps([a.strip() for a in request.allergies if a.strip()]),
+        json.dumps([c.strip() for c in request.chronic_conditions if c.strip()]),
+        now_iso,
+    ))
+    conn.commit()
+    conn.close()
+    return get_patient_profile_by_id(patient_id)
+
+
+@router.get("/history/{patient_id}", summary="Get Consultation History for a Specific Patient")
+async def get_patient_consultations(patient_id: str):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id, doctor_name, department, chief_complaint, icd10_code, created_at
+        FROM consultations
+        WHERE patient_id = ?
+        ORDER BY created_at DESC
+    """, (patient_id,))
+    rows = cursor.fetchall()
+    conn.close()
+    return [
+        {
+            "consultation_id": r[0],
+            "doctor_name": r[1],
+            "department": r[2],
+            "chief_complaint": r[3],
+            "icd10_code": r[4],
+            "created_at": r[5],
+        }
+        for r in rows
+    ]
+
+
 
 
 
