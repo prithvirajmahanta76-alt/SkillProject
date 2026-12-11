@@ -823,7 +823,7 @@ export default function App() {
         </aside>
 
         {/* Main Content Canvas */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'var(--bg-canvas)' }}>
+        <main className="clinical-backdrop-canvas" style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
           <div style={{ maxWidth: '1420px', margin: '0 auto' }}>
           <ErrorBoundary onReset={() => setActiveTab('kiosk')}>
           <Suspense

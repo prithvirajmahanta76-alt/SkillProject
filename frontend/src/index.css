@@ -1,7 +1,7 @@
 /* SignBridge Clinical OS — Real-World Enterprise Medical Design System */
 :root {
   --bg-canvas: #F6F5F1;         /* Clean Warm Alabaster Canvas */
-  --bg-surface: #FFFFFF;        /* Pure Crisp Surface */
+  --bg-surface: rgba(255, 255, 255, 0.91); /* Crisp Frosted Clinical Surface */
   --bg-subtle: #F0EDE6;         /* Soft Neutral Tint */
   --bg-hover: #FAF9F6;
 
@@ -129,6 +129,21 @@ textarea:focus-visible {
 
 .wcag-aaa button {
   min-height: 40px;
+}
+
+.clinical-backdrop-canvas {
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(180deg, rgba(246, 245, 241, 0.72) 0%, rgba(246, 245, 241, 0.84) 100%),
+    url('/bg-theme.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+.wcag-aaa .clinical-backdrop-canvas {
+  background-image: none;
+  background-color: var(--bg-canvas);
 }
 
 .sb-surface {
