@@ -131,11 +131,11 @@ textarea:focus-visible {
   min-height: 40px;
 }
 
-/* Glassmorphic Boxes & Containers with Sunset Mountain Image Backdrop */
+/* Glassmorphic Boxes & Containers with Random Multi-Theme Backdrop */
 main [style*="var(--bg-surface)"] {
   background:
     linear-gradient(135deg, rgba(255, 253, 248, 0.76) 0%, rgba(246, 241, 230, 0.84) 100%),
-    url('/bg-theme.jpg') center / cover no-repeat !important;
+    var(--glass-box-url, url('/bg-theme-2.jpg')) center / cover no-repeat !important;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.8) !important;

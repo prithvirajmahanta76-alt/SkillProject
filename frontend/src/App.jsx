@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import {
   Activity,
   BarChart3,
@@ -541,9 +541,31 @@ export default function App() {
     }
   };
 
-  // Live clock state + Sidebar state
+  // Live clock state + Sidebar state + Randomized Glass Box Backdrops
+  const mainRef = useRef(null);
   const [liveClock, setLiveClock] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root) return;
+    const pool = ['/bg-theme-1.jpg', '/bg-theme-2.jpg', '/bg-theme-3.jpg'];
+    const assignBoxes = () => {
+      const boxes = root.querySelectorAll('[style*="var(--bg-surface)"]');
+      const shuffled = [...pool].sort(() => Math.random() - 0.5);
+      boxes.forEach((box, idx) => {
+        if (!box.dataset.glassAssigned) {
+          const picked = shuffled[idx % shuffled.length];
+          box.style.setProperty('--glass-box-url', `url('${picked}')`);
+          box.dataset.glassAssigned = '1';
+        }
+      });
+    };
+    assignBoxes();
+    const observer = new MutationObserver(() => assignBoxes());
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [activeTab]);
   useEffect(() => {
     const tick = () => {
       const now = new Date();
@@ -823,7 +845,7 @@ export default function App() {
         </aside>
 
         {/* Main Content Canvas */}
-        <main style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'var(--bg-canvas)' }}>
+        <main ref={mainRef} style={{ flex: 1, overflowY: 'auto', padding: '24px', background: 'var(--bg-canvas)' }}>
           <div style={{ maxWidth: '1420px', margin: '0 auto' }}>
           <ErrorBoundary onReset={() => setActiveTab('kiosk')}>
           <Suspense
