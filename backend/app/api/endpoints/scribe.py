@@ -7,7 +7,8 @@ from fastapi import APIRouter, HTTPException, status
 import google.generativeai as genai
 from pydantic import BaseModel, Field
 
-from app.api.endpoints.consultation import get_db_connection
+from app.api.endpoints.consultation import get_db_connection, get_patient_profile_by_id
+from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
 
 router = APIRouter()
@@ -192,9 +193,13 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
     verified_drugs: List[VerifiedDrugItem] = []
     flagged_drugs: List[VerifiedDrugItem] = []
 
+    patient_rec = get_patient_profile_by_id(request.patient_id)
+    patient_allergies = patient_rec.get("allergies", []) if patient_rec else []
+
     words_total = max(len(raw_text.split()), 1)
 
     for drug in drugs_to_test:
+        class_conflict = check_drug_allergy_conflicts(patient_allergies, drug)
         d_lower = drug.lower()
         matched = False
         matched_term = ""
@@ -229,14 +234,18 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
                 and ("amox" in d_lower or "penicillin" in d_lower or "augmentin" in d_lower)
             )
 
-            if avoid_context:
+            if avoid_context or class_conflict:
                 flagged_drugs.append(
                     VerifiedDrugItem(
                         drug=drug,
                         spoken_timestamp=spoken_ts,
                         confidence=0.99,
                         status="CONTRAINDICATED_ALLERGY",
-                        reason=f"Contraindication / avoidance context detected near '{matched_term}' in transcript.",
+                        reason=(
+                            class_conflict["reason"]
+                            if class_conflict
+                            else f"Contraindication / avoidance context detected near '{matched_term}' in transcript."
+                        ),
                     )
                 )
             else:
@@ -254,9 +263,13 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
                 VerifiedDrugItem(
                     drug=drug,
                     spoken_timestamp=None,
-                    confidence=0.15,
-                    status="FLAGGED_UNSPOKEN",
-                    reason="Drug was NOT spoken in consultation. Flagged as LLM Hallucination or Unapproved Add-on.",
+                    confidence=0.99 if class_conflict else 0.15,
+                    status="CONTRAINDICATED_ALLERGY" if class_conflict else "FLAGGED_UNSPOKEN",
+                    reason=(
+                        class_conflict["reason"]
+                        if class_conflict
+                        else "Drug was NOT spoken in consultation. Flagged as LLM Hallucination or Unapproved Add-on."
+                    ),
                 )
             )
 

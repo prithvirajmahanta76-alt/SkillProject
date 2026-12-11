@@ -2,17 +2,20 @@ import React, { useState, useEffect, Suspense, lazy } from 'react';
 import {
   Activity,
   BarChart3,
+  Contrast,
   CreditCard,
   Eye,
   FileText,
   Hand,
   HeartPulse,
+  Lock,
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
   RefreshCw,
   Scale,
   ShieldAlert,
+  ShieldCheck,
   Stethoscope,
   Terminal,
   UserCheck,
@@ -20,10 +23,12 @@ import {
 } from 'lucide-react';
 import api, { API_BASE_URL } from './services/api';
 import { speakTextAloud, stopAudioPlayback } from './services/audioPlayer';
+import { enqueueOfflineEncounter } from './services/offlineQueue';
 import HospitalKiosk from './components/HospitalKiosk';
 import AbhaSmartCardModal from './components/AbhaSmartCardModal';
 import OpdSlipModal from './components/OpdSlipModal';
 import PatientRegistryModal from './components/PatientRegistryModal';
+import ClinicianAuthModal from './components/ClinicianAuthModal';
 import FloatingBilingualCaptions from './components/FloatingBilingualCaptions';
 import ErrorBoundary from './components/ErrorBoundary';
 import OfflineIndicator from './components/OfflineIndicator';
@@ -96,6 +101,18 @@ export default function App() {
   const [showAbhaModal, setShowAbhaModal] = useState(false);
   const [showOpdModal, setShowOpdModal] = useState(false);
   const [showPatientModal, setShowPatientModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [deploymentProfile, setDeploymentProfile] = useState('all');
+  const [highContrastMode, setHighContrastMode] = useState(false);
+  const [authSession, setAuthSession] = useState(() => {
+    try {
+      const saved = localStorage.getItem('signbridge_auth_session');
+      return saved ? JSON.parse(saved) : { role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' };
+    } catch {
+      return { role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' };
+    }
+  });
+  const [idleSeconds, setIdleSeconds] = useState(0);
   const [activePatient, setActivePatient] = useState({
     id: 'PAT-9842',
     name: 'Rahul Sahoo',
@@ -126,6 +143,9 @@ export default function App() {
     icd10: slip.diagnosed_icd10 || 'R10.9',
     vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
     allergies: slip.allergy_clearance_status || 'CLEARED',
+    verificationStatus: slip.verification_status || 'PENDING_SIGN_OFF',
+    signedByClinician: slip.signed_by_clinician || null,
+    clinicianSignatureHash: slip.clinician_signature_hash || null,
     medications: (slip.prescriptions || []).map((m) => ({
       name: m.name,
       dosage: m.dosage,
@@ -172,29 +192,96 @@ export default function App() {
     const hasFever = accumulatedTokens.includes('FEVER');
     const hasChest = accumulatedTokens.includes('CHEST_PAIN') || accumulatedTokens.includes('CHEST');
     const icdCode = hasChest ? 'R07.9' : hasFever ? 'R50.9' : 'R10.9';
+    const consultPayload = {
+      patient_id: activePatient.id,
+      doctor_name: authSession?.role === 'clinician' ? authSession.actor_name : 'Dr. Anjali Mishra (MD, General Medicine)',
+      department: 'General Medicine OPD - Unit 4',
+      chief_complaint: synthesizedText || 'Outpatient clinical consultation',
+      regional_complaint: translatedResult || '',
+      isl_gloss_tokens: accumulatedTokens,
+      icd10_code: icdCode,
+      snomed_ct_id: hasFever ? '386661006' : '21522001',
+      clinical_notes: `Recorded live via SignBridge Kiosk. Active patient ${activePatient.name} (${activePatient.id}).`,
+    };
+
     try {
-      const saved = await api.createConsultation({
-        patient_id: activePatient.id,
-        doctor_name: 'Dr. Anjali Mishra (MD, General Medicine)',
-        department: 'General Medicine OPD - Unit 4',
-        chief_complaint: synthesizedText || 'Outpatient clinical consultation',
-        regional_complaint: translatedResult || '',
-        isl_gloss_tokens: accumulatedTokens,
-        icd10_code: icdCode,
-        snomed_ct_id: hasFever ? '386661006' : '21522001',
-        clinical_notes: `Recorded live via SignBridge Kiosk. Active patient ${activePatient.name} (${activePatient.id}).`,
-      });
+      const saved = await api.createConsultation(consultPayload);
       if (saved && saved.consultation_id) {
         setCurrentConsultId(saved.consultation_id);
         setActiveSlipData(mapSlipToModalData(saved));
         setShowOpdModal(true);
       }
-    } catch {
-      handleOpenCurrentOpdSlip();
+    } catch (err) {
+      if (!err?.response || err.message === 'Network Error') {
+        const queued = enqueueOfflineEncounter(consultPayload, activePatient);
+        setCurrentConsultId(queued.localId);
+        setActiveSlipData({
+          hospitalName: 'GOVERNMENT CIVIL HOSPITAL (OFFLINE QUEUE)',
+          opdId: queued.localId,
+          date: new Date().toLocaleString('en-IN'),
+          patientName: activePatient.name,
+          ageGender: `${activePatient.age || 28} Yrs / ${activePatient.blood_group || 'O+'}`,
+          abhaNumber: activePatient.abha_id,
+          ward: 'PHC Offline Kiosk - Pending Sync',
+          doctor: consultPayload.doctor_name,
+          chiefComplaints: consultPayload.chief_complaint,
+          regionalComplaint: consultPayload.regional_complaint,
+          icd10: icdCode,
+          vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
+          allergies: activePatient.allergies?.length
+            ? `DOCUMENTED ALLERGIES: ${activePatient.allergies.join(', ')}`
+            : 'CLEARED (No Known Allergies)',
+          verificationStatus: 'PENDING_SIGN_OFF',
+          medications: [
+            { name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet before breakfast', duration: '5 Days' },
+            { name: 'Tab. Dolo 650 (Paracetamol)', dosage: '1 tablet twice daily SOS', duration: '3 Days' },
+          ],
+        });
+        setShowOpdModal(true);
+      } else {
+        handleOpenCurrentOpdSlip();
+      }
     } finally {
       setIsSavingConsult(false);
     }
   };
+
+  const handleResetPrivacySession = () => {
+    setAccumulatedTokens([]);
+    setCurrentSign('WAIT');
+    setSynthesizedText('Ready for next patient.');
+    setTranslatedResult('अगले मरीज के लिए तैयार।');
+    setDoctorGlosses(['PLEASE', 'WAIT']);
+    setDoctorSignClips([]);
+    setActiveSlipData(null);
+    setShowOpdModal(false);
+    setShowAbhaModal(false);
+    setIdleSeconds(0);
+  };
+
+  // Kiosk 180s Idle Session Auto-Reset Timer for Patient Privacy
+  useEffect(() => {
+    const resetIdle = () => setIdleSeconds(0);
+    window.addEventListener('pointerdown', resetIdle, { passive: true });
+    window.addEventListener('keydown', resetIdle, { passive: true });
+    const timer = setInterval(() => {
+      setIdleSeconds((prev) => {
+        if (prev + 1 >= 180) {
+          setAccumulatedTokens([]);
+          setCurrentSign('WAIT');
+          setSynthesizedText('Ready for next patient.');
+          setTranslatedResult('अगले मरीज के लिए तैयार।');
+          return 0;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pointerdown', resetIdle);
+      window.removeEventListener('keydown', resetIdle);
+    };
+  }, []);
 
   // Sync default patient from live backend SQLite registry on mount
   useEffect(() => {
@@ -450,25 +537,31 @@ export default function App() {
   }, []);
 
   const TABS = [
-    { id: 'kiosk', label: 'Clinical Kiosk', icon: Activity, group: 'Clinical Care' },
-    { id: 'deaf_hub', label: 'Deaf & Mute ISL', icon: Hand, group: 'Clinical Care' },
-    { id: 'blind_mode', label: 'Vision Reader', icon: Eye, group: 'Clinical Care' },
-    { id: 'motor_mode', label: 'Hands-Free Gaze', icon: UserCheck, group: 'Clinical Care' },
-    { id: 'sos_grid', label: 'Emergency SOS', icon: ShieldAlert, group: 'Clinical Care' },
-    { id: 'scribe', label: 'Ambient Scribe', icon: Stethoscope, group: 'Intelligence' },
-    { id: 'rehab', label: 'Rehab Digital Twin', icon: HeartPulse, group: 'Intelligence' },
-    { id: 'impact_stats', label: 'Hospital Analytics', icon: BarChart3, group: 'Intelligence' },
-    { id: 'civic', label: 'Patient Rights', icon: Scale, group: 'Civic & System' },
-    { id: 'disaster', label: 'Disaster Triage', icon: Radio, group: 'Civic & System' },
-    { id: 'api_tester', label: 'API Diagnostics', icon: Terminal, group: 'Civic & System' },
+    { id: 'kiosk', label: 'Clinical Kiosk', icon: Activity, group: 'Clinical Care', profiles: ['all', 'kiosk_core', 'field_triage'] },
+    { id: 'deaf_hub', label: 'Deaf & Mute ISL', icon: Hand, group: 'Clinical Care', profiles: ['all', 'kiosk_core'] },
+    { id: 'blind_mode', label: 'Vision Reader', icon: Eye, group: 'Clinical Care', profiles: ['all', 'kiosk_core'] },
+    { id: 'motor_mode', label: 'Hands-Free Gaze', icon: UserCheck, group: 'Clinical Care', profiles: ['all', 'kiosk_core'] },
+    { id: 'sos_grid', label: 'Emergency SOS', icon: ShieldAlert, group: 'Clinical Care', profiles: ['all', 'kiosk_core', 'field_triage'] },
+    { id: 'scribe', label: 'Ambient Scribe', icon: Stethoscope, group: 'Intelligence', profiles: ['all'] },
+    { id: 'rehab', label: 'Rehab Digital Twin', icon: HeartPulse, group: 'Intelligence', profiles: ['all'] },
+    { id: 'impact_stats', label: 'Hospital Analytics', icon: BarChart3, group: 'Intelligence', profiles: ['all'] },
+    { id: 'civic', label: 'Patient Rights', icon: Scale, group: 'Civic & System', profiles: ['all', 'field_triage'] },
+    { id: 'disaster', label: 'Disaster Triage', icon: Radio, group: 'Civic & System', profiles: ['all', 'field_triage'] },
+    { id: 'api_tester', label: 'API Diagnostics', icon: Terminal, group: 'Civic & System', profiles: ['all'] },
   ];
 
+  const visibleTabs = TABS.filter((t) => t.profiles.includes(deploymentProfile));
   const activeTabInfo = TABS.find((t) => t.id === activeTab) || TABS[0];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
-      {/* Edge Offline Detection Banner */}
-      <OfflineIndicator />
+    <div className={highContrastMode ? 'wcag-aaa' : ''} style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
+      {/* Edge Offline Detection & Auto-Sync Queue Banner */}
+      <OfflineIndicator
+        onSyncedSlip={(synced) => {
+          setCurrentConsultId(synced.consultation_id);
+          setActiveSlipData(mapSlipToModalData(synced));
+        }}
+      />
 
       {/* SOS Alert Banner */}
       {sosActive && (
@@ -576,6 +669,46 @@ export default function App() {
             <FileText size={14} /> OPD Slip
           </button>
 
+          <button
+            type="button"
+            onClick={() => setShowAuthModal(true)}
+            title="Switch Clinical RBAC Role & Audit Trail"
+            style={{
+              padding: '6px 10px',
+              borderRadius: '8px',
+              background: authSession?.role === 'clinician' || authSession?.role === 'admin' ? 'var(--brand-teal-light)' : 'var(--bg-canvas)',
+              border: '1px solid var(--border-strong)',
+              color: authSession?.role === 'clinician' || authSession?.role === 'admin' ? 'var(--brand-teal)' : 'var(--text-secondary)',
+              fontSize: '11px',
+              fontWeight: '700',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+            }}
+          >
+            <ShieldCheck size={14} />
+            {authSession?.role === 'kiosk' ? 'Kiosk Role' : authSession?.role?.toUpperCase()}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleResetPrivacySession}
+            title={`Clear kiosk session now (auto-wipes in ${Math.max(0, 180 - idleSeconds)}s)`}
+            style={{ padding: '6px 9px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', color: 'var(--text-secondary)', fontSize: '11px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            <Lock size={13} />
+            <span>{Math.max(0, 180 - idleSeconds)}s</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setHighContrastMode((v) => !v)}
+            title="Toggle WCAG AAA High-Contrast Mode"
+            style={{ padding: '6px 9px', borderRadius: '8px', background: highContrastMode ? '#FDE047' : 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', color: highContrastMode ? '#000' : 'var(--text-secondary)', fontSize: '11px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px' }}
+          >
+            <Contrast size={13} />
+          </button>
+
           <div style={{ width: '1px', height: '24px', background: 'var(--border-hairline)' }} />
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
@@ -591,10 +724,34 @@ export default function App() {
 
         {/* Left Navigation Sidebar */}
         <aside style={{ width: sidebarCollapsed ? '68px' : '228px', background: 'var(--bg-surface)', borderRight: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', padding: '14px 10px', gap: '2px', flexShrink: 0, overflowY: 'auto', transition: 'width 0.2s ease' }}>
-          {TABS.map((tab, idx) => {
+          {!sidebarCollapsed && (
+            <div style={{ marginBottom: '10px', padding: '0 4px' }}>
+              <label style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                Deployment Profile
+              </label>
+              <select
+                value={deploymentProfile}
+                onChange={(e) => {
+                  const nextProfile = e.target.value;
+                  setDeploymentProfile(nextProfile);
+                  const firstValid = TABS.find((t) => t.profiles.includes(nextProfile));
+                  if (firstValid && !TABS.find((t) => t.id === activeTab)?.profiles.includes(nextProfile)) {
+                    setActiveTab(firstValid.id);
+                  }
+                }}
+                style={{ width: '100%', padding: '6px 8px', borderRadius: '7px', border: '1px solid var(--border-strong)', background: 'var(--bg-canvas)', color: 'var(--text-primary)', fontSize: '11px', fontWeight: '600' }}
+              >
+                <option value="all">Full Hospital Suite (11)</option>
+                <option value="kiosk_core">OPD Accessibility Kiosk (5)</option>
+                <option value="field_triage">Field & Triage Unit (4)</option>
+              </select>
+            </div>
+          )}
+
+          {visibleTabs.map((tab, idx) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
-            const isNewGroup = idx === 0 || tab.group !== TABS[idx - 1].group;
+            const isNewGroup = idx === 0 || tab.group !== visibleTabs[idx - 1].group;
             return (
               <React.Fragment key={tab.id}>
                 {isNewGroup && !sidebarCollapsed && (
@@ -892,7 +1049,13 @@ export default function App() {
 
       {/* MODAL 2: BILINGUAL THERMAL OPD CONSULTATION SLIP */}
       {showOpdModal && (
-        <OpdSlipModal onClose={() => setShowOpdModal(false)} slipData={activeSlipData} />
+        <OpdSlipModal
+          onClose={() => setShowOpdModal(false)}
+          slipData={activeSlipData}
+          authSession={authSession}
+          onRequireClinicianAuth={() => setShowAuthModal(true)}
+          onSlipUpdated={(updatedSlip) => setActiveSlipData(mapSlipToModalData(updatedSlip))}
+        />
       )}
 
       {/* MODAL 3: LIVE MULTI-PATIENT REGISTRY & INTAKE */}
@@ -901,6 +1064,29 @@ export default function App() {
           activePatient={activePatient}
           onSelectPatient={(p) => setActivePatient(p)}
           onClose={() => setShowPatientModal(false)}
+        />
+      )}
+
+      {/* MODAL 4: CLINICAL RBAC AUTH & AUDIT LOG VIEWER */}
+      {showAuthModal && (
+        <ClinicianAuthModal
+          authSession={authSession}
+          onAuthSuccess={(res) => {
+            try {
+              localStorage.setItem('signbridge_auth_token', res.access_token);
+              localStorage.setItem('signbridge_auth_session', JSON.stringify(res));
+            } catch { /* ignore */ }
+            setAuthSession(res);
+            setShowAuthModal(false);
+          }}
+          onLogout={() => {
+            try {
+              localStorage.removeItem('signbridge_auth_token');
+              localStorage.removeItem('signbridge_auth_session');
+            } catch { /* ignore */ }
+            setAuthSession({ role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' });
+          }}
+          onClose={() => setShowAuthModal(false)}
         />
       )}
     </div>

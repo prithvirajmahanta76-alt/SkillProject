@@ -109,6 +109,28 @@ textarea:focus-visible {
   50% { opacity: 0.65; }
 }
 
+/* Process 6: WCAG AAA High-Contrast & Large Touch Accessibility Theme */
+.wcag-aaa {
+  --bg-canvas: #09090B;
+  --bg-surface: #18181B;
+  --bg-subtle: #27272A;
+  --bg-hover: #27272A;
+  --border-hairline: #52525B;
+  --border-strong: #F4F4F5;
+  --border-focus: #FDE047;
+  --text-primary: #FFFFFF;
+  --text-secondary: #F4F4F5;
+  --text-muted: #D4D4D8;
+  --brand-teal: #14B8A6;
+  --brand-teal-light: #134E4A;
+  --brand-amber: #FBBF24;
+  --brand-amber-light: #451A03;
+}
+
+.wcag-aaa button {
+  min-height: 40px;
+}
+
 .sb-surface {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);

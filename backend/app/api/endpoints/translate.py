@@ -5,6 +5,7 @@ from fastapi import APIRouter, status
 import google.generativeai as genai
 from pydantic import BaseModel, Field
 
+from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
 from app.ml.vocabulary import GLOSS_LIST
 
@@ -157,7 +158,7 @@ class FHIREncounterRequest(BaseModel):
 
 
 def _check_allergy_contraindications(patient_id: Optional[str], doctor_drug: Optional[str]) -> Optional[ClinicalSafetyAlert]:
-    """Cross-references prescribed drugs against patient clinical allergy records (SQLite + baseline registry)."""
+    """Cross-references prescribed drugs against patient clinical allergy records (exact + drug-class cross-reactivity)."""
     if not patient_id or not doctor_drug:
         return None
 
@@ -166,16 +167,18 @@ def _check_allergy_contraindications(patient_id: Optional[str], doctor_drug: Opt
     if not patient_rec:
         return None
 
-    drug_lower = doctor_drug.lower()
-    for allergen in patient_rec.get("allergies", []):
-        if allergen.lower() in drug_lower:
-            return ClinicalSafetyAlert(
-                has_allergy_conflict=True,
-                severity="CRITICAL",
-                allergen_detected=allergen,
-                alert_summary=f"Patient {patient_rec['name']} (ABHA: {patient_rec['abha_id']}) has a documented {allergen} Allergy. This drug is contraindicated.",
-                safe_clinical_alternative="Discontinue medication. Consider safe therapeutic alternative or consult supervising physician."
-            )
+    conflict = check_drug_allergy_conflicts(patient_rec.get("allergies", []), doctor_drug)
+    if conflict:
+        return ClinicalSafetyAlert(
+            has_allergy_conflict=True,
+            severity=conflict["severity"],
+            allergen_detected=conflict["allergen_detected"],
+            alert_summary=(
+                f"Patient {patient_rec['name']} (ABHA: {patient_rec['abha_id']}) has documented "
+                f"{conflict['allergen_detected']} allergy. {conflict['reason']}"
+            ),
+            safe_clinical_alternative=conflict["safe_alternative"],
+        )
     return None
 
 
@@ -605,6 +608,11 @@ async def generate_fhir_encounter(request: FHIREncounterRequest) -> Dict[str, An
     encounter_id = f"ENC-ABDM-{int(time.time())}"
     condition_id = f"COND-ABDM-{int(time.time())}"
 
+    from app.api.endpoints.consultation import get_patient_profile_by_id
+    patient_rec = get_patient_profile_by_id(request.patient_id) or PATIENT_ALLERGY_REGISTRY.get(request.patient_id)
+    patient_display = patient_rec["name"] if patient_rec else "Patient"
+    abha_val = patient_rec["abha_id"] if patient_rec else request.abha_id
+
     ontology = _get_clinical_ontology(request.clinical_signs)
 
     fhir_bundle = {
@@ -628,9 +636,9 @@ async def generate_fhir_encounter(request: FHIREncounterRequest) -> Dict[str, An
                         "reference": f"Patient/{request.patient_id}",
                         "identifier": {
                             "system": "https://healthid.ndhm.gov.in",
-                            "value": request.abha_id
+                            "value": abha_val
                         },
-                        "display": "Rahul Sahoo"
+                        "display": patient_display
                     },
                     "participant": [
                         {
@@ -677,7 +685,7 @@ async def generate_fhir_encounter(request: FHIREncounterRequest) -> Dict[str, An
                     },
                     "subject": {
                         "reference": f"Patient/{request.patient_id}",
-                        "display": "Rahul Sahoo"
+                        "display": patient_display
                     }
                 }
             }

@@ -70,6 +70,9 @@ def run_startup_diagnostics():
     else:
         gemini_status = f"{YELLOW}STANDALONE (40-Template Clinical Lexicon & NLEM Matrix Active){RESET}"
 
+    if settings.ENVIRONMENT.lower() == "production" and "dev-secret" in settings.JWT_SECRET:
+        print(f"{YELLOW}[Security Warning] Production environment detected using default JWT_SECRET. Set JWT_SECRET in .env!{RESET}")
+
     # 4. Regional Neural TTS (edge-tts)
     try:
         import edge_tts

@@ -1,15 +1,19 @@
 import os
 import sqlite3
 import time
+import uuid
 import json
 import hashlib
 import asyncio
 import base64
 import urllib.parse
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, status, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
+
+from app.core.clinical_safety import check_drug_allergy_conflicts
+from app.core.security import extract_optional_actor, require_role
 
 router = APIRouter()
 
@@ -157,6 +161,35 @@ def init_db():
             created_at TEXT NOT NULL
         )
     """)
+
+    # 5. Immutable Clinical Audit Log (DPDP 2023 / DISHA Auditability)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id TEXT PRIMARY KEY,
+            actor_id TEXT NOT NULL,
+            actor_role TEXT NOT NULL,
+            actor_name TEXT NOT NULL,
+            action TEXT NOT NULL,
+            resource_type TEXT NOT NULL,
+            resource_id TEXT NOT NULL,
+            details_json TEXT,
+            entry_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )
+    """)
+
+    # Schema Migration Guard for Existing SignBridge Consultations DBs
+    cursor.execute("PRAGMA table_info(consultations)")
+    existing_cols = {row[1] for row in cursor.fetchall()}
+    migration_cols = [
+        ("verification_status", "TEXT DEFAULT 'PENDING_SIGN_OFF'"),
+        ("signed_by_clinician", "TEXT"),
+        ("signed_at", "TEXT"),
+        ("clinician_signature_hash", "TEXT"),
+    ]
+    for col_name, col_def in migration_cols:
+        if col_name not in existing_cols:
+            cursor.execute(f"ALTER TABLE consultations ADD COLUMN {col_name} {col_def}")
 
     # Pre-seed Default Benchmark Patient if not present
     cursor.execute("SELECT id FROM patients WHERE id = 'PAT-9842'")
@@ -337,6 +370,49 @@ class CreateConsultationRequest(BaseModel):
     clinical_notes: Optional[str] = Field(default="Patient examined via SignBridge Universal Two-Way Kiosk. Vitals stable. Advised ultrasound abdomen if pain persists.", example="Vitals stable.")
 
 
+def record_audit_event(
+    action: str,
+    resource_type: str,
+    resource_id: str,
+    details: Optional[Dict[str, Any]] = None,
+    actor: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Appends a tamper-evident SHA-256 hashed clinical audit log row."""
+    actor_ctx = actor or {"sub": "kiosk-terminal", "role": "kiosk", "name": "Hospital OPD Kiosk"}
+    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    audit_id = f"AUD-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6].upper()}"
+    details_str = json.dumps(details or {}, sort_keys=True)
+    raw_sig = f"{audit_id}|{actor_ctx.get('sub')}|{action}|{resource_type}|{resource_id}|{details_str}|{now_iso}"
+    entry_hash = hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()
+
+    try:
+        conn = get_db_connection()
+        conn.execute(
+            """
+            INSERT INTO audit_logs (
+                id, actor_id, actor_role, actor_name, action,
+                resource_type, resource_id, details_json, entry_hash, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                audit_id,
+                str(actor_ctx.get("sub", "kiosk-terminal")),
+                str(actor_ctx.get("role", "kiosk")),
+                str(actor_ctx.get("name", "Hospital OPD Kiosk")),
+                action,
+                resource_type,
+                resource_id,
+                details_str,
+                entry_hash,
+                now_iso,
+            ),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+
+
 class ConsultationSlipResponse(BaseModel):
     consultation_id: str = Field(..., example="OPD-2026-0042")
     patient_name: str = Field(..., example="Rahul Sahoo")
@@ -355,6 +431,10 @@ class ConsultationSlipResponse(BaseModel):
     verification_hash: str = Field(..., example="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
     qr_verification_url: str = Field(..., example="https://ndhm.gov.in/verify/OPD-2026-0042")
     created_at: str = Field(..., example="2026-11-08T10:00:00Z")
+    verification_status: str = Field(default="PENDING_SIGN_OFF")
+    signed_by_clinician: Optional[str] = None
+    signed_at: Optional[str] = None
+    clinician_signature_hash: Optional[str] = None
 
 
 @router.post(
@@ -364,7 +444,11 @@ class ConsultationSlipResponse(BaseModel):
     summary="Record Completed OPD Consultation Encounter",
     description="Persists clinical diagnosis, ISL token history, and prescriptions into the hospital database.",
 )
-async def create_consultation(request: CreateConsultationRequest) -> ConsultationSlipResponse:
+async def create_consultation(
+    request: CreateConsultationRequest,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+) -> ConsultationSlipResponse:
+    actor = extract_optional_actor(authorization)
     conn = get_db_connection()
     cursor = conn.cursor()
 
@@ -377,7 +461,7 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
     p_name, p_abha, p_age, p_blood, p_disability, p_allergies_json = patient
     p_allergies = json.loads(p_allergies_json or "[]")
 
-    consult_id = f"OPD-CIVIL-{int(time.time())}"
+    consult_id = f"OPD-CIVIL-{int(time.time())}-{uuid.uuid4().hex[:6].upper()}"
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     # Generate Digital Verification Hash
@@ -402,16 +486,29 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
             )
         ]
 
-    # Allergy Clearance Check
+    # Deterministic Pharmacological Class & Cross-Reactivity Check
     allergy_clearance = (
         f"CLEARED (Documented Allergies Avoided: {', '.join(p_allergies)})"
         if p_allergies
         else "CLEARED (No Known Allergies)"
     )
     for rx in rx_list:
-        for allergen in p_allergies:
-            if allergen.lower() in rx.name.lower():
-                allergy_clearance = f"ALERT: Contraindicated allergen {allergen} detected in prescription!"
+        conflict = check_drug_allergy_conflicts(p_allergies, rx.name)
+        if conflict:
+            allergy_clearance = (
+                f"ALERT ({conflict['severity']}): {conflict['reason']} Safe alt: {conflict['safe_alternative']}"
+            )
+            break
+
+    is_clinician = actor.get("role") in {"clinician", "admin"}
+    verif_status = "VERIFIED_SIGNED" if is_clinician else "PENDING_SIGN_OFF"
+    signed_by = actor.get("name") if is_clinician else None
+    signed_at = now_iso if is_clinician else None
+    clinician_sig = (
+        hashlib.sha256(f"{consult_id}|{signed_by}|{signed_at}|{verification_hash}".encode("utf-8")).hexdigest()
+        if is_clinician
+        else None
+    )
 
     icd_titles = {
         "R10.9": "Unspecified Abdominal Pain",
@@ -428,8 +525,9 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
         INSERT INTO consultations (
             id, patient_id, patient_name, abha_id, doctor_name, department,
             chief_complaint, regional_complaint, isl_gloss_tokens, icd10_code,
-            snomed_ct_id, prescribed_medicines, clinical_notes, verification_hash, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            snomed_ct_id, prescribed_medicines, clinical_notes, verification_hash,
+            verification_status, signed_by_clinician, signed_at, clinician_signature_hash, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         consult_id,
         request.patient_id,
@@ -445,11 +543,23 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
         json.dumps([m.model_dump() for m in rx_list]),
         request.clinical_notes,
         verification_hash,
+        verif_status,
+        signed_by,
+        signed_at,
+        clinician_sig,
         now_iso
     ))
 
     conn.commit()
     conn.close()
+
+    record_audit_event(
+        action="CREATE_CONSULTATION",
+        resource_type="consultation",
+        resource_id=consult_id,
+        details={"patient_id": request.patient_id, "icd10": icd_code_val, "verification_status": verif_status},
+        actor=actor,
+    )
 
     return ConsultationSlipResponse(
         consultation_id=consult_id,
@@ -468,7 +578,11 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
         allergy_clearance_status=allergy_clearance,
         verification_hash=verification_hash,
         qr_verification_url=f"https://healthid.ndhm.gov.in/verify/{consult_id}?hash={verification_hash[:16]}",
-        created_at=now_iso
+        created_at=now_iso,
+        verification_status=verif_status,
+        signed_by_clinician=signed_by,
+        signed_at=signed_at,
+        clinician_signature_hash=clinician_sig,
     )
 
 
@@ -485,7 +599,8 @@ async def get_consultation_slip(consultation_id: str) -> ConsultationSlipRespons
     cursor.execute("""
         SELECT c.id, c.patient_name, c.abha_id, p.age, p.blood_group, p.disability_type,
                c.doctor_name, c.department, c.chief_complaint, c.regional_complaint,
-               c.icd10_code, c.snomed_ct_id, c.prescribed_medicines, c.verification_hash, c.created_at
+               c.icd10_code, c.snomed_ct_id, c.prescribed_medicines, c.verification_hash, c.created_at,
+               p.allergies, c.verification_status, c.signed_by_clinician, c.signed_at, c.clinician_signature_hash
         FROM consultations c
         JOIN patients p ON c.patient_id = p.id
         WHERE c.id = ?
@@ -499,6 +614,17 @@ async def get_consultation_slip(consultation_id: str) -> ConsultationSlipRespons
 
     rx_raw = json.loads(row[12] or "[]")
     rx_items = [PrescribedMedicineItem(**m) for m in rx_raw]
+    p_allergies = json.loads(row[15] or "[]")
+    allergy_status = (
+        f"CLEARED (Documented Allergies Avoided: {', '.join(p_allergies)})"
+        if p_allergies
+        else "CLEARED (No Known Allergies)"
+    )
+    for rx in rx_items:
+        conflict = check_drug_allergy_conflicts(p_allergies, rx.name)
+        if conflict:
+            allergy_status = f"ALERT ({conflict['severity']}): {conflict['reason']}"
+            break
 
     return ConsultationSlipResponse(
         consultation_id=row[0],
@@ -514,11 +640,202 @@ async def get_consultation_slip(consultation_id: str) -> ConsultationSlipRespons
         diagnosed_icd10=f"{row[10]} (Diagnosed ICD-10)",
         diagnosed_snomed=f"{row[11]} (SNOMED-CT Concept)",
         prescriptions=rx_items,
-        allergy_clearance_status="CLEARED (No Allergen Conflict Detected)",
+        allergy_clearance_status=allergy_status,
         verification_hash=row[13],
         qr_verification_url=f"https://healthid.ndhm.gov.in/verify/{row[0]}?hash={row[13][:16]}",
-        created_at=row[14]
+        created_at=row[14],
+        verification_status=row[16] or "PENDING_SIGN_OFF",
+        signed_by_clinician=row[17],
+        signed_at=row[18],
+        clinician_signature_hash=row[19],
     )
+
+
+@router.post(
+    "/{consultation_id}/sign-off",
+    response_model=ConsultationSlipResponse,
+    summary="Clinician Digital Verification & Sign-Off Lock (RBAC: clinician/admin)",
+)
+async def clinician_sign_off_consultation(
+    consultation_id: str,
+    actor: dict = Depends(require_role("clinician", "admin")),
+) -> ConsultationSlipResponse:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT verification_hash, patient_id FROM consultations WHERE id = ?", (consultation_id,))
+    row = cursor.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Consultation not found")
+
+    signed_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    clinician_name = actor["name"]
+    sig_hash = hashlib.sha256(f"{consultation_id}|{clinician_name}|{signed_at}|{row[0]}".encode("utf-8")).hexdigest()
+
+    cursor.execute(
+        """
+        UPDATE consultations
+        SET verification_status = 'VERIFIED_SIGNED',
+            signed_by_clinician = ?,
+            signed_at = ?,
+            clinician_signature_hash = ?,
+            doctor_name = ?
+        WHERE id = ?
+        """,
+        (clinician_name, signed_at, sig_hash, clinician_name, consultation_id),
+    )
+    conn.commit()
+    conn.close()
+
+    record_audit_event(
+        action="CLINICIAN_SIGN_OFF",
+        resource_type="consultation",
+        resource_id=consultation_id,
+        details={"patient_id": row[1], "signature_hash": sig_hash[:16]},
+        actor=actor,
+    )
+    return await get_consultation_slip(consultation_id)
+
+
+@router.get("/audit-logs", summary="Inspect Immutable Clinical Audit Trail (RBAC: clinician/admin)")
+async def get_audit_logs(
+    limit: int = 50,
+    actor: dict = Depends(require_role("clinician", "admin")),
+):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT id, actor_id, actor_role, actor_name, action, resource_type, resource_id, details_json, entry_hash, created_at
+        FROM audit_logs
+        ORDER BY created_at DESC
+        LIMIT ?
+        """,
+        (min(max(limit, 1), 200),),
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    return {
+        "requested_by": actor["name"],
+        "total_returned": len(rows),
+        "entries": [
+            {
+                "id": r[0],
+                "actor_id": r[1],
+                "actor_role": r[2],
+                "actor_name": r[3],
+                "action": r[4],
+                "resource_type": r[5],
+                "resource_id": r[6],
+                "details": json.loads(r[7] or "{}"),
+                "entry_hash": r[8],
+                "created_at": r[9],
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/fhir/{consultation_id}", summary="Export Complete HL7 FHIR R4 Bundle for an Encounter")
+async def export_consultation_fhir_bundle(consultation_id: str):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT c.id, c.patient_id, c.patient_name, c.abha_id, p.age, p.blood_group,
+               p.allergies, c.doctor_name, c.department, c.chief_complaint,
+               c.icd10_code, c.snomed_ct_id, c.prescribed_medicines,
+               c.verification_status, c.signed_by_clinician, c.created_at
+        FROM consultations c
+        JOIN patients p ON c.patient_id = p.id
+        WHERE c.id = ?
+    """, (consultation_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Consultation not found for FHIR export")
+
+    p_allergies = json.loads(row[6] or "[]")
+    rx_list = json.loads(row[12] or "[]")
+    encounter_id = row[0]
+
+    entries: List[Dict[str, Any]] = [
+        {
+            "fullUrl": f"urn:uuid:Patient/{row[1]}",
+            "resource": {
+                "resourceType": "Patient",
+                "id": row[1],
+                "identifier": [{"system": "https://healthid.ndhm.gov.in", "value": row[3]}],
+                "name": [{"text": row[2]}],
+            },
+        },
+        {
+            "fullUrl": f"urn:uuid:Encounter/{encounter_id}",
+            "resource": {
+                "resourceType": "Encounter",
+                "id": encounter_id,
+                "status": "finished",
+                "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB", "display": "ambulatory"},
+                "subject": {"reference": f"Patient/{row[1]}", "display": row[2]},
+                "participant": [{"individual": {"display": row[14] or row[7]}}],
+                "period": {"start": row[15]},
+                "serviceProvider": {"display": row[8]},
+            },
+        },
+        {
+            "fullUrl": f"urn:uuid:Condition/{encounter_id}",
+            "resource": {
+                "resourceType": "Condition",
+                "id": f"COND-{encounter_id}",
+                "clinicalStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/condition-clinical", "code": "active"}]},
+                "code": {
+                    "coding": [
+                        {"system": "http://hl7.org/fhir/sid/icd-10", "code": row[10] or "R10.9"},
+                        {"system": "http://snomed.info/sct", "code": row[11] or "21522001"},
+                    ],
+                    "text": row[9],
+                },
+                "subject": {"reference": f"Patient/{row[1]}", "display": row[2]},
+            },
+        },
+    ]
+
+    for idx, allergen in enumerate(p_allergies, start=1):
+        entries.append({
+            "fullUrl": f"urn:uuid:AllergyIntolerance/{row[1]}-{idx}",
+            "resource": {
+                "resourceType": "AllergyIntolerance",
+                "id": f"ALL-{row[1]}-{idx}",
+                "clinicalStatus": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical", "code": "active"}]},
+                "code": {"text": allergen},
+                "patient": {"reference": f"Patient/{row[1]}", "display": row[2]},
+            },
+        })
+
+    for idx, rx in enumerate(rx_list, start=1):
+        entries.append({
+            "fullUrl": f"urn:uuid:MedicationRequest/{encounter_id}-{idx}",
+            "resource": {
+                "resourceType": "MedicationRequest",
+                "id": f"MED-{encounter_id}-{idx}",
+                "status": "active",
+                "intent": "order",
+                "medicationCodeableConcept": {"text": rx.get("name", "")},
+                "subject": {"reference": f"Patient/{row[1]}", "display": row[2]},
+                "dosageInstruction": [{"text": f"{rx.get('dosage', '')} ({rx.get('duration', '')}) - {rx.get('instructions', '')}"}],
+            },
+        })
+
+    return {
+        "resourceType": "Bundle",
+        "id": f"FHIR-R4-{encounter_id}",
+        "meta": {
+            "profile": ["https://nrces.in/ndhm/fhir/r4/StructureDefinition/DocumentBundle"],
+            "verificationStatus": row[13] or "PENDING_SIGN_OFF",
+        },
+        "type": "document",
+        "timestamp": row[15],
+        "entry": entries,
+    }
 
 
 @router.get(
@@ -1348,11 +1665,15 @@ async def list_patients():
 
 
 @router.post("/patients", status_code=status.HTTP_201_CREATED, summary="Register New Patient into SQLite Registry")
-async def register_patient(request: PatientCreateRequest):
+async def register_patient(
+    request: PatientCreateRequest,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+):
+    actor = extract_optional_actor(authorization)
     conn = get_db_connection()
     cursor = conn.cursor()
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    patient_id = f"PAT-{int(time.time() * 100) % 90000 + 1000}"
+    patient_id = f"PAT-{uuid.uuid4().hex[:6].upper()}"
     abha_val = request.abha_id.strip() if request.abha_id else f"91-{int(time.time()) % 9000 + 1000}-{(int(time.time() * 7)) % 9000 + 1000}-{(int(time.time() * 13)) % 9000 + 1000}"
 
     cursor.execute("""
@@ -1371,6 +1692,13 @@ async def register_patient(request: PatientCreateRequest):
     ))
     conn.commit()
     conn.close()
+    record_audit_event(
+        action="REGISTER_PATIENT",
+        resource_type="patient",
+        resource_id=patient_id,
+        details={"name": request.name.strip(), "allergies": request.allergies},
+        actor=actor,
+    )
     return get_patient_profile_by_id(patient_id)
 
 

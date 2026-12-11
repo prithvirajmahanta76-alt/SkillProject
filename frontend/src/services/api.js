@@ -26,6 +26,18 @@ const client = axios.create({
   timeout: 15000,
 });
 
+// Attach RBAC Bearer Token automatically when authenticated
+client.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem('signbridge_auth_token');
+    if (token) {
+      config.headers = config.headers || {};
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch { /* ignore storage errors */ }
+  return config;
+});
+
 // Production Resiliency: Automatic Exponential Backoff Retry on Transient Network Failures
 client.interceptors.response.use(
   (response) => response,
@@ -56,6 +68,11 @@ export const api = {
       handedness,
       timestamp_ms: Date.now(),
     });
+    return response.data;
+  },
+
+  predictGestureSequence: async (frames, handedness = 'Right') => {
+    const response = await client.post('/gesture/predict-sequence', { frames, handedness });
     return response.data;
   },
 
@@ -383,6 +400,36 @@ export const api = {
 
   getPatientConsultations: async (patientId) => {
     const response = await client.get(`/consultation/history/${patientId}`);
+    return response.data;
+  },
+
+  // 20. Clinical RBAC Auth, Audit Trail, Doctor Sign-Off & HL7 FHIR R4 Export
+  loginRole: async (role, actorName = null, pin = null) => {
+    const response = await client.post('/auth/login', {
+      role,
+      actor_name: actorName,
+      pin,
+    });
+    return response.data;
+  },
+
+  getAuthMe: async () => {
+    const response = await client.get('/auth/me');
+    return response.data;
+  },
+
+  signOffConsultation: async (consultationId) => {
+    const response = await client.post(`/consultation/${consultationId}/sign-off`);
+    return response.data;
+  },
+
+  getAuditLogs: async (limit = 30) => {
+    const response = await client.get(`/consultation/audit-logs?limit=${limit}`);
+    return response.data;
+  },
+
+  getConsultationFhir: async (consultationId) => {
+    const response = await client.get(`/consultation/fhir/${consultationId}`);
     return response.data;
   },
 };

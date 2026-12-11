@@ -8,6 +8,7 @@ from fastapi import APIRouter, status
 import google.generativeai as genai
 from pydantic import BaseModel, Field
 
+from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
 
 router = APIRouter()
@@ -324,22 +325,24 @@ async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
     patient_info = get_patient_profile_by_id(target_pid) or PATIENT_ALLERGY_REGISTRY.get(target_pid)
 
     allergy_check_tokens = []
-    if matched_entry and matched_entry.get("allergy_family"):
-        allergy_check_tokens.append(matched_entry["allergy_family"].lower())
+    if matched_entry:
+        allergy_check_tokens.append(matched_entry.get("name", ""))
+        allergy_check_tokens.extend(matched_entry.get("active_ingredients", []))
+        if matched_entry.get("allergy_family"):
+            allergy_check_tokens.append(matched_entry["allergy_family"])
     if gemini_result:
-        allergy_check_tokens.append(gemini_result.get("medicine_name", "").lower())
-        allergy_check_tokens.extend(a.lower() for a in gemini_result.get("active_ingredients", []))
+        allergy_check_tokens.append(gemini_result.get("medicine_name", ""))
+        allergy_check_tokens.extend(gemini_result.get("active_ingredients", []))
 
     if patient_info:
-        for patient_allergy in patient_info["allergies"]:
-            pa_low = patient_allergy.lower()
-            if any(pa_low in tok or tok in pa_low for tok in allergy_check_tokens if tok):
-                has_allergy_risk = True
-                allergy_warnings.insert(
-                    0,
-                    f"🚨 CRITICAL CONTRAINDICATION: Patient {patient_info['name']} has documented {patient_allergy} Allergy! DO NOT ADMINISTER."
-                )
-                break
+        combined_drug_desc = " ".join(str(t) for t in allergy_check_tokens if t)
+        conflict = check_drug_allergy_conflicts(patient_info.get("allergies", []), combined_drug_desc)
+        if conflict:
+            has_allergy_risk = True
+            allergy_warnings.insert(
+                0,
+                f"CRITICAL CONTRAINDICATION ({conflict['severity']}): {conflict['reason']} Safe alternative: {conflict['safe_alternative']}"
+            )
 
     if gemini_result and "medicine_name" in gemini_result:
         spoken = gemini_result.get("spoken_summary") or (

@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
-import { Printer, QrCode, X } from 'lucide-react';
+import { Printer, QrCode, X, ShieldCheck, FileCode2, Lock } from 'lucide-react';
+import api from '../services/api';
 
 /**
  * OpdSlipModal
- * Authentic Bilingual Thermal Hospital OPD Consultation Slip
+ * Authentic Bilingual Thermal Hospital OPD Consultation Slip with Clinician Sign-Off & HL7 FHIR R4 Export
  */
-export default function OpdSlipModal({ onClose, slipData }) {
+export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpdated, onRequireClinicianAuth }) {
   const [fallbackDate] = useState(() => new Date().toLocaleString('en-IN'));
+  const [fhirBundle, setFhirBundle] = useState(null);
+  const [isExportingFhir, setIsExportingFhir] = useState(false);
+  const [isSigningOff, setIsSigningOff] = useState(false);
+  const [actionMsg, setActionMsg] = useState('');
+
   const data = slipData || {
     hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
     opdId: 'OPD-CIVIL-1794156577',
@@ -21,10 +27,47 @@ export default function OpdSlipModal({ onClose, slipData }) {
     icd10: 'R10.9 (Unspecified Abdominal Pain)',
     vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
     allergies: 'CLEARED (Documented Allergies Avoided: Penicillin, Amoxicillin)',
+    verificationStatus: 'PENDING_SIGN_OFF',
+    signedByClinician: null,
+    clinicianSignatureHash: null,
     medications: [
       { name: 'Tab. Dolo 650 (Paracetamol)', dosage: '1 tablet twice daily as needed', duration: '3 Days' },
       { name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet daily before breakfast', duration: '5 Days' },
     ],
+  };
+
+  const isSigned = data.verificationStatus === 'VERIFIED_SIGNED' || Boolean(data.signedByClinician);
+  const canSign = authSession && ['clinician', 'admin'].includes(authSession.role);
+
+  const handleClinicianSignOff = async () => {
+    if (!canSign) {
+      if (onRequireClinicianAuth) onRequireClinicianAuth();
+      return;
+    }
+    setIsSigningOff(true);
+    setActionMsg('');
+    try {
+      const updated = await api.signOffConsultation(data.opdId);
+      if (onSlipUpdated) onSlipUpdated(updated);
+      setActionMsg(`Digitally signed by ${updated.signed_by_clinician || authSession.actor_name}.`);
+    } catch (err) {
+      setActionMsg(err?.response?.data?.detail || 'Sign-off requires a persisted encounter.');
+    } finally {
+      setIsSigningOff(false);
+    }
+  };
+
+  const handleExportFhir = async () => {
+    setIsExportingFhir(true);
+    setActionMsg('');
+    try {
+      const bundle = await api.getConsultationFhir(data.opdId);
+      setFhirBundle(bundle);
+    } catch {
+      setActionMsg('FHIR R4 bundle is available for persisted encounters (click Save Consultation first).');
+    } finally {
+      setIsExportingFhir(false);
+    }
   };
 
   return (
@@ -176,47 +219,115 @@ export default function OpdSlipModal({ onClose, slipData }) {
             </div>
 
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '11px', fontStyle: 'italic', fontWeight: '700', color: '#0F766E' }}>
-                Digitally Verified & Signed
+              <div style={{ fontSize: '11px', fontWeight: '800', color: isSigned ? '#0F766E' : '#B45309' }}>
+                {isSigned ? `Verified & Signed (${data.signedByClinician || data.doctor})` : 'Pending Clinician Verification'}
               </div>
-              <div style={{ fontSize: '9px', color: '#78716C' }}>ABDM Health Locker Synced</div>
+              <div style={{ fontSize: '9px', color: '#78716C' }}>
+                {data.clinicianSignatureHash
+                  ? `Sig: ${data.clinicianSignatureHash.slice(0, 14)}...`
+                  : data.opdId?.startsWith('OFFLINE-')
+                    ? 'Queued Offline (Sync Pending)'
+                    : 'ABDM FHIR R4 Ready'}
+              </div>
             </div>
           </div>
         </div>
 
+        {actionMsg && (
+          <div style={{ marginBottom: '10px', padding: '7px 10px', borderRadius: '8px', background: '#F0FDFA', border: '1px solid #99F6E4', color: '#0F766E', fontSize: '11px', fontWeight: '700' }}>
+            {actionMsg}
+          </div>
+        )}
+
+        {fhirBundle && (
+          <div style={{ marginBottom: '12px', background: '#18181B', color: '#A7F3D0', padding: '10px', borderRadius: '10px', maxHeight: '160px', overflow: 'auto', fontSize: '10px', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', color: '#FDE68A', fontWeight: '700' }}>
+              <span>HL7 FHIR R4 DocumentBundle ({fhirBundle.entry?.length || 0} resources)</span>
+              <button type="button" onClick={() => setFhirBundle(null)} style={{ background: 'transparent', color: '#fff', fontSize: '10px' }}>Hide</button>
+            </div>
+            <pre style={{ margin: 0 }}>{JSON.stringify(fhirBundle, null, 2)}</pre>
+          </div>
+        )}
+
         {/* Modal Action Buttons */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            style={{
-              padding: '10px 20px',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-              color: '#FFFFFF',
-              border: 'none',
-              fontSize: '13px',
-              fontWeight: '800',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              boxShadow: '0 4px 14px rgba(180, 83, 9, 0.25)',
-            }}
-          >
-            <Printer size={15} /> Print Thermal Slip
-          </button>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              style={{
+                padding: '9px 14px',
+                borderRadius: '10px',
+                background: 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: '12px',
+                fontWeight: '800',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <Printer size={14} /> Print Slip
+            </button>
+
+            {!isSigned && (
+              <button
+                type="button"
+                onClick={handleClinicianSignOff}
+                disabled={isSigningOff}
+                style={{
+                  padding: '9px 13px',
+                  borderRadius: '10px',
+                  background: '#0F766E',
+                  color: '#FFFFFF',
+                  border: 'none',
+                  fontSize: '12px',
+                  fontWeight: '800',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                {canSign ? <ShieldCheck size={14} /> : <Lock size={14} />}
+                {isSigningOff ? 'Signing...' : canSign ? 'Sign & Lock Rx' : 'Clinician Sign-Off'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleExportFhir}
+              disabled={isExportingFhir}
+              style={{
+                padding: '9px 12px',
+                borderRadius: '10px',
+                background: '#FFFFFF',
+                color: '#0F766E',
+                border: '1px solid #0F766E',
+                fontSize: '12px',
+                fontWeight: '700',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <FileCode2 size={14} /> {isExportingFhir ? 'Loading...' : 'HL7 FHIR R4'}
+            </button>
+          </div>
 
           <button
             type="button"
             onClick={onClose}
             style={{
-              padding: '10px 18px',
-              borderRadius: '12px',
+              padding: '9px 16px',
+              borderRadius: '10px',
               background: 'rgba(217, 180, 130, 0.25)',
               color: '#1C1917',
               border: 'none',
-              fontSize: '13px',
+              fontSize: '12px',
               fontWeight: '800',
               cursor: 'pointer',
             }}

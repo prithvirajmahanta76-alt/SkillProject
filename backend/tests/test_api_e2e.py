@@ -330,3 +330,119 @@ def test_gesture_websocket_stream_63_floats():
             assert resp["predicted_sign"] == "DOCTOR"
             assert resp["predicted_gloss"] == "DOCTOR"
             assert resp["confidence"] >= 0.70
+
+
+def test_temporal_sequence_and_ambiguous_gating():
+    help_coords = _build_prototype(ISL_PROTOTYPES["HELP"]).tolist()
+    r_stable = _run(
+        _req(
+            "POST",
+            "/api/gesture/predict-sequence",
+            json={"frames": [{"raw_coordinates": help_coords}, {"raw_coordinates": help_coords}, {"raw_coordinates": help_coords}]},
+        )
+    )
+    assert r_stable.status_code == 200
+    d_stable = r_stable.json()
+    assert d_stable["status"] == "RECOGNIZED"
+    assert d_stable["sign"] == "HELP"
+    assert d_stable["temporal_stability"] >= 0.9
+
+    # Alternating opposite frames should trigger ambiguous transition gating
+    family_coords = _build_prototype(ISL_PROTOTYPES["FAMILY"]).tolist()
+    r_jitter = _run(
+        _req(
+            "POST",
+            "/api/gesture/predict-sequence",
+            json={"frames": [{"raw_coordinates": help_coords}, {"raw_coordinates": family_coords}, {"raw_coordinates": help_coords}]},
+        )
+    )
+    assert r_jitter.status_code == 200
+    d_jitter = r_jitter.json()
+    assert d_jitter["is_ambiguous"] is True
+    assert d_jitter["status"] == "UNCLEAR_REPEAT"
+
+
+def test_rbac_auth_audit_logs_and_permissions():
+    # Invalid clinician PIN rejected
+    r_bad = _run(_req("POST", "/api/auth/login", json={"role": "clinician", "pin": "0000"}))
+    assert r_bad.status_code == 401
+
+    # Kiosk login succeeds but cannot view audit logs (403)
+    r_kiosk = _run(_req("POST", "/api/auth/login", json={"role": "kiosk"}))
+    assert r_kiosk.status_code == 200
+    kiosk_token = r_kiosk.json()["access_token"]
+    r_forbidden = _run(
+        _req("GET", "/api/consultation/audit-logs", headers={"Authorization": f"Bearer {kiosk_token}"})
+    )
+    assert r_forbidden.status_code == 403
+
+    # Clinician login succeeds and accesses audit trail
+    r_clin = _run(_req("POST", "/api/auth/login", json={"role": "clinician", "actor_name": "Dr. K. Sen", "pin": "4421"}))
+    assert r_clin.status_code == 200
+    clin_token = r_clin.json()["access_token"]
+
+    r_me = _run(_req("GET", "/api/auth/me", headers={"Authorization": f"Bearer {clin_token}"}))
+    assert r_me.status_code == 200
+    assert r_me.json()["role"] == "clinician"
+
+    r_aud = _run(_req("GET", "/api/consultation/audit-logs", headers={"Authorization": f"Bearer {clin_token}"}))
+    assert r_aud.status_code == 200
+    assert "entries" in r_aud.json()
+
+
+def test_class_based_allergy_cross_reactivity_and_clinician_signoff():
+    # PAT-9842 has Penicillin allergy: same-class Piperacillin & cross-reactive Ceftriaxone must flag
+    r_same = _run(
+        _req(
+            "POST",
+            "/api/translate/synthesize",
+            json={"tokens": ["I", "FEVER"], "target_language": "en", "patient_id": "PAT-9842", "doctor_prescribed_drug": "Piperacillin Tazobactam"},
+        )
+    )
+    assert r_same.status_code == 200
+    assert r_same.json()["clinical_safety_alert"]["has_allergy_conflict"] is True
+    assert r_same.json()["clinical_safety_alert"]["severity"] == "CRITICAL"
+
+    r_cross = _run(
+        _req(
+            "POST",
+            "/api/translate/synthesize",
+            json={"tokens": ["I", "FEVER"], "target_language": "en", "patient_id": "PAT-9842", "doctor_prescribed_drug": "Ceftriaxone 1g"},
+        )
+    )
+    assert r_cross.status_code == 200
+    assert r_cross.json()["clinical_safety_alert"]["has_allergy_conflict"] is True
+    assert r_cross.json()["clinical_safety_alert"]["severity"] == "HIGH"
+
+    # Kiosk encounter creates PENDING_SIGN_OFF, Clinician token locks it as VERIFIED_SIGNED
+    r_consult = _run(
+        _req(
+            "POST",
+            "/api/consultation/create",
+            json={"patient_id": "PAT-9842", "chief_complaint": "Mild throat irritation", "icd10_code": "R50.9"},
+        )
+    )
+    assert r_consult.status_code == 201
+    cid = r_consult.json()["consultation_id"]
+    assert r_consult.json()["verification_status"] == "PENDING_SIGN_OFF"
+
+    r_clin = _run(_req("POST", "/api/auth/login", json={"role": "clinician", "actor_name": "Dr. S. Biswas", "pin": "4421"}))
+    clin_token = r_clin.json()["access_token"]
+
+    r_sign = _run(
+        _req("POST", f"/api/consultation/{cid}/sign-off", headers={"Authorization": f"Bearer {clin_token}"})
+    )
+    assert r_sign.status_code == 200
+    signed_data = r_sign.json()
+    assert signed_data["verification_status"] == "VERIFIED_SIGNED"
+    assert signed_data["signed_by_clinician"] == "Dr. S. Biswas"
+    assert signed_data["clinician_signature_hash"]
+
+
+def test_hl7_fhir_r4_complete_bundle_export():
+    r_fhir = _run(_req("GET", "/api/consultation/fhir/OPD-CIVIL-1794156577"))
+    assert r_fhir.status_code == 200
+    bundle = r_fhir.json()
+    assert bundle["resourceType"] == "Bundle"
+    resource_types = {entry["resource"]["resourceType"] for entry in bundle["entry"]}
+    assert {"Patient", "Encounter", "Condition", "AllergyIntolerance", "MedicationRequest"}.issubset(resource_types)

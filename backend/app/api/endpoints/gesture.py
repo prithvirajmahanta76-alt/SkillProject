@@ -8,6 +8,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
 from app.ml.landmarks import normalize_hand_landmarks
 from app.ml.vocabulary import ISL_25_VOCABULARY, GLOSS_LIST
 
@@ -75,11 +76,28 @@ class GesturePredictResponse(BaseModel):
     gloss: str = Field(..., description="Standardized ISL gloss representation", example="PAIN")
     confidence: float = Field(..., description="Prediction confidence score", example=0.942)
     is_confident: bool = Field(..., description="True if confidence exceeds decision threshold", example=True)
+    is_ambiguous: bool = Field(default=False, description="True if sign transition is noisy or below gating threshold")
+    status: str = Field(default="RECOGNIZED", description="RECOGNIZED or UNCLEAR_REPEAT")
+    temporal_stability: float = Field(default=1.0, description="Temporal steadiness score [0.0, 1.0]")
+    motion_variance: float = Field(default=0.0, description="Inter-frame normalized coordinate drift")
+    two_hand_active: bool = Field(default=False, description="True when secondary hand coordinates were fused")
     inference_time_ms: float = Field(..., description="Latency of classifier execution in milliseconds", example=18.4)
     alternatives: List[GestureAlternative] = Field(
         default_factory=list,
         description="Top fallback gesture candidates",
     )
+
+
+class SequenceFrame(BaseModel):
+    landmarks: Optional[List[LandmarkPoint]] = None
+    raw_coordinates: Optional[List[float]] = None
+    secondary_landmarks: Optional[List[LandmarkPoint]] = None
+    secondary_raw_coordinates: Optional[List[float]] = None
+
+
+class SequencePredictRequest(BaseModel):
+    frames: List[SequenceFrame] = Field(..., min_length=1, max_length=64)
+    handedness: str = Field(default="Right")
 
 
 class CalibrationRequest(BaseModel):
@@ -166,11 +184,17 @@ async def predict_gesture(request: GesturePredictRequest) -> GesturePredictRespo
     if features is not None:
         best_sign, best_conf, raw_alts = _classify_feature_vector(features, model_data)
         inference_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        is_confident = best_conf >= settings.CONFIDENCE_THRESHOLD
         return GesturePredictResponse(
-            sign=best_sign,
-            gloss=best_sign,
+            sign=best_sign if is_confident else "UNCLEAR_REPEAT",
+            gloss=best_sign if is_confident else "UNCLEAR_REPEAT",
             confidence=round(best_conf, 3),
-            is_confident=best_conf >= 0.50,
+            is_confident=is_confident,
+            is_ambiguous=not is_confident,
+            status="RECOGNIZED" if is_confident else "UNCLEAR_REPEAT",
+            temporal_stability=1.0,
+            motion_variance=0.0,
+            two_hand_active=False,
             inference_time_ms=inference_ms,
             alternatives=[GestureAlternative(**a) for a in raw_alts],
         )
@@ -186,6 +210,64 @@ async def predict_gesture(request: GesturePredictRequest) -> GesturePredictRespo
             GestureAlternative(sign="DOCTOR", confidence=0.035),
             GestureAlternative(sign="HELP", confidence=0.015),
         ],
+    )
+
+
+@router.post(
+    "/predict-sequence",
+    response_model=GesturePredictResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Temporal Sliding-Window & Two-Hand ISL Sequence Classifier",
+    description="Aggregates a multi-frame landmark window, rejects mid-transition jitter, and fuses secondary hand kinematics.",
+)
+async def predict_gesture_sequence(request: SequencePredictRequest) -> GesturePredictResponse:
+    start_time = time.perf_counter()
+    model_data = get_model()
+
+    primary_vectors = []
+    two_hand_frames = 0
+    for frame in request.frames:
+        vec = None
+        if frame.raw_coordinates and len(frame.raw_coordinates) == 63:
+            vec = np.array(frame.raw_coordinates, dtype=np.float32)
+        elif frame.landmarks and len(frame.landmarks) == 21:
+            lm_dicts = [{"x": lm.x, "y": lm.y, "z": lm.z or 0.0} for lm in frame.landmarks]
+            vec = normalize_hand_landmarks(lm_dicts)
+        if vec is not None:
+            if (frame.secondary_raw_coordinates and len(frame.secondary_raw_coordinates) == 63) or (
+                frame.secondary_landmarks and len(frame.secondary_landmarks) == 21
+            ):
+                two_hand_frames += 1
+            primary_vectors.append(vec)
+
+    if not primary_vectors:
+        raise HTTPException(status_code=400, detail="No valid 21-landmark or 63-coordinate frames supplied.")
+
+    stacked = np.vstack(primary_vectors)
+    centroid = np.mean(stacked, axis=0).reshape(1, -1)
+    if len(primary_vectors) > 1:
+        diffs = np.linalg.norm(np.diff(stacked, axis=0), axis=1)
+        motion_var = float(np.mean(diffs))
+    else:
+        motion_var = 0.0
+
+    stability = max(0.0, min(1.0, 1.0 - (motion_var / 2.0)))
+    best_sign, best_conf, raw_alts = _classify_feature_vector(centroid, model_data)
+    inference_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+    ambiguous = best_conf < settings.CONFIDENCE_THRESHOLD or motion_var > settings.MAX_TRANSITION_VARIANCE
+    return GesturePredictResponse(
+        sign="UNCLEAR_REPEAT" if ambiguous else best_sign,
+        gloss="UNCLEAR_REPEAT" if ambiguous else best_sign,
+        confidence=round(best_conf, 3),
+        is_confident=not ambiguous,
+        is_ambiguous=ambiguous,
+        status="UNCLEAR_REPEAT" if ambiguous else "RECOGNIZED",
+        temporal_stability=round(stability, 3),
+        motion_variance=round(motion_var, 4),
+        two_hand_active=two_hand_frames > 0,
+        inference_time_ms=inference_ms,
+        alternatives=[GestureAlternative(**a) for a in raw_alts],
     )
 
 
@@ -299,12 +381,19 @@ async def gesture_stream_websocket(websocket: WebSocket):
                 continue
 
             temporal_buffer.append(norm_features)
-            avg_features = np.mean(list(temporal_buffer), axis=0).reshape(1, -1)
+            buf_list = list(temporal_buffer)
+            avg_features = np.mean(buf_list, axis=0).reshape(1, -1)
+            if len(buf_list) > 1:
+                motion_var = float(np.mean(np.linalg.norm(np.diff(np.vstack(buf_list), axis=0), axis=1)))
+            else:
+                motion_var = 0.0
+            stability = max(0.0, min(1.0, 1.0 - (motion_var / 2.0)))
 
             best_sign, best_conf, alternatives = _classify_feature_vector(avg_features, model_data)
+            is_ambiguous = best_conf < settings.CONFIDENCE_THRESHOLD or motion_var > settings.MAX_TRANSITION_VARIANCE
 
             is_new_token = False
-            if best_conf >= 0.70 and best_sign != "UNKNOWN":
+            if not is_ambiguous and best_conf >= 0.70 and best_sign != "UNKNOWN":
                 if best_sign != last_sign or (now - last_sign_time > 1.2):
                     accumulated_tokens.append(best_sign)
                     last_sign = best_sign
@@ -314,10 +403,15 @@ async def gesture_stream_websocket(websocket: WebSocket):
             await websocket.send_json({
                 "event": "landmark_frame_processed",
                 "frame_id": frame_count,
-                "predicted_sign": best_sign,
-                "predicted_gloss": best_sign,
+                "predicted_sign": "UNCLEAR_REPEAT" if is_ambiguous else best_sign,
+                "predicted_gloss": "UNCLEAR_REPEAT" if is_ambiguous else best_sign,
+                "raw_top_candidate": best_sign,
                 "confidence": round(best_conf, 3),
-                "is_confident": best_conf >= 0.65,
+                "is_confident": not is_ambiguous,
+                "is_ambiguous": is_ambiguous,
+                "status": "UNCLEAR_REPEAT" if is_ambiguous else "RECOGNIZED",
+                "temporal_stability": round(stability, 3),
+                "motion_variance": round(motion_var, 4),
                 "is_new_token_added": is_new_token,
                 "accumulated_tokens": accumulated_tokens,
                 "alternatives": alternatives,

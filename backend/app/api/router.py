@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 from app.api.endpoints import (
+    auth,
     consultation,
     emergency,
     face_control,
@@ -14,6 +15,8 @@ from app.api.endpoints import (
 )
 
 api_router = APIRouter()
+
+api_router.include_router(auth.router, prefix="/auth", tags=["Authentication & RBAC"])
 
 api_router.include_router(gesture.router, prefix="/gesture", tags=["Gesture Recognition"])
 api_router.include_router(translate.router, prefix="/translate", tags=["Translation & Grammar"])

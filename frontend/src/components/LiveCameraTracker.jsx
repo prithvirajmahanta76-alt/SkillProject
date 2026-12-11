@@ -77,6 +77,8 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
   const [fps, setFps] = useState(60);
   const [detectedSign, setDetectedSign] = useState(activeSign);
   const [confidence, setConfidence] = useState(0.964);
+  const [isAmbiguous, setIsAmbiguous] = useState(false);
+  const [temporalStability, setTemporalStability] = useState(1.0);
   const [wsConnected, setWsConnected] = useState(false);
   const [isMediaPipeMode, setIsMediaPipeMode] = useState(false); // true = real MP, false = sim
   const [calSign, setCalSign] = useState('PAIN');
@@ -95,9 +97,17 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
           const data = JSON.parse(evt.data);
           const sign = data.predicted_sign || data.predicted_gloss;
           if (sign && sign !== 'UNKNOWN') {
-            setDetectedSign(sign);
+            setIsAmbiguous(Boolean(data.is_ambiguous) || sign === 'UNCLEAR_REPEAT');
+            if (typeof data.temporal_stability === 'number') {
+              setTemporalStability(data.temporal_stability);
+            }
+            if (sign === 'UNCLEAR_REPEAT' && data.raw_top_candidate) {
+              setDetectedSign(`${data.raw_top_candidate} (Hold Steady)`);
+            } else {
+              setDetectedSign(sign);
+            }
             setConfidence(parseFloat(data.confidence || 0.95));
-            if (data.is_new_token_added && onSignDetected) {
+            if (!data.is_ambiguous && data.is_new_token_added && onSignDetected) {
               onSignDetected(sign);
             }
           }
@@ -488,9 +498,11 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
             display: 'flex', alignItems: 'center', gap: '6px',
           }}
         >
-          <span>Detected:</span>
-          <span style={{ color: '#5EEAD4' }}>{detectedSign}</span>
-          <span style={{ color: '#A1A1AA', fontFamily: 'var(--font-mono)' }}>({(confidence * 100).toFixed(1)}%)</span>
+          <span>{isAmbiguous ? 'Ambiguous:' : 'Detected:'}</span>
+          <span style={{ color: isAmbiguous ? '#FBBF24' : '#5EEAD4' }}>{detectedSign}</span>
+          <span style={{ color: '#A1A1AA', fontFamily: 'var(--font-mono)' }}>
+            ({(confidence * 100).toFixed(1)}% · Stab {(temporalStability * 100).toFixed(0)}%)
+          </span>
         </div>
       </div>
 
