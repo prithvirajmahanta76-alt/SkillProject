@@ -180,12 +180,12 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
     }
   }, []);
 
-  const drawMediaPipeLandmarks = useCallback((ctx, width, height, mpLandmarks) => {
+  const drawMediaPipeLandmarks = useCallback((ctx, width, height, mpLandmarks, clear = true, jointColor = '#0F766E') => {
     try {
-      ctx.clearRect(0, 0, width, height);
+      if (clear) ctx.clearRect(0, 0, width, height);
       const lms = mpLandmarks.map((lm) => ({ x: lm.x * width, y: lm.y * height }));
 
-      // Golden bone connections
+      // Bone connections
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#B45309';
       ctx.shadowColor = '#B45309';
@@ -197,11 +197,11 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
         }
       });
 
-      // Clinical teal joints
+      // Clinical joints
       lms.forEach((p, idx) => {
         ctx.beginPath();
         ctx.arc(p.x, p.y, idx === 0 ? 7 : (idx % 4 === 0 ? 5 : 3.5), 0, Math.PI * 2);
-        ctx.fillStyle = idx === 0 ? '#f59e0b' : '#0F766E';
+        ctx.fillStyle = idx === 0 ? '#f59e0b' : jointColor;
         ctx.shadowColor = ctx.fillStyle;
         ctx.shadowBlur = 8;
         ctx.fill();
@@ -266,7 +266,7 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
     });
 
     hands.setOptions({
-      maxNumHands: 1,
+      maxNumHands: 2,
       modelComplexity: 1,
       minDetectionConfidence: 0.7,
       minTrackingConfidence: 0.5,
@@ -281,17 +281,29 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
         const mpLandmarks = results.multiHandLandmarks[0];
         const pts21 = mpLandmarks.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z || 0 }));
         latestLandmarksRef.current = pts21;
-        drawMediaPipeLandmarks(ctx, canvas.width, canvas.height, mpLandmarks);
+        drawMediaPipeLandmarks(ctx, canvas.width, canvas.height, mpLandmarks, true, '#0F766E');
+
+        let secondaryPayload = null;
+        if (results.multiHandLandmarks.length > 1) {
+          const secondHand = results.multiHandLandmarks[1];
+          drawMediaPipeLandmarks(ctx, canvas.width, canvas.height, secondHand, false, '#0284C7');
+          secondaryPayload = normalizeLandmarks(secondHand);
+        }
 
         // If user triggered calibration recording, collect 10 real frames
         if (isCalibratingRef.current && calSamplesRef.current.length < 10) {
           calSamplesRef.current.push(pts21);
         }
 
-        // Send normalized 63 floats to WebSocket every frame
+        // Send normalized 63 floats (+ optional secondary hand) to WebSocket every frame
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           const payload = normalizeLandmarks(mpLandmarks);
-          wsRef.current.send(JSON.stringify({ raw_coordinates: payload }));
+          wsRef.current.send(
+            JSON.stringify({
+              raw_coordinates: payload,
+              secondary_raw_coordinates: secondaryPayload,
+            })
+          );
         }
       } else {
         latestLandmarksRef.current = null;

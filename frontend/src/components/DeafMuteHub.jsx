@@ -146,7 +146,7 @@ export default function DeafMuteHub({
           flexWrap: 'wrap',
           gap: '14px',
           paddingBottom: '18px',
-          borderBottom: '1px solid rgba(217, 180, 130, 0.35)',
+          borderBottom: '1px solid var(--border-hairline)',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -166,11 +166,11 @@ export default function DeafMuteHub({
             <Hand size={24} />
           </div>
           <div>
-            <h2 style={{ fontSize: '20px', fontWeight: '800', margin: 0, color: '#1C1917', letterSpacing: '-0.3px' }}>
+            <h2 style={{ fontSize: '20px', fontWeight: '800', margin: 0, color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
               ISL Gesture Recognition Hub
             </h2>
-            <p style={{ fontSize: '12px', color: '#78716C', margin: '3px 0 0' }}>
-              Sub-30ms ISL Random Forest Classifier • SOV Linguistic Grammar Bridge • Multilingual Edge-TTS
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '3px 0 0' }}>
+              Sub-30ms ISL Random Forest Classifier · SOV Linguistic Grammar Bridge · Multilingual MP3 Speech
             </p>
           </div>
         </div>
@@ -210,8 +210,8 @@ export default function DeafMuteHub({
 
       {/* Rapid 1-Tap Clinical Sentence Templates Bar */}
       <div>
-        <span style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', display: 'block', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          ⚡ 1-Tap Rapid Clinical Templates:
+        <span style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-muted)', display: 'block', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          1-Tap Rapid Clinical Templates:
         </span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           {QUICK_TEMPLATES.map((tmpl, idx) => (
@@ -222,9 +222,9 @@ export default function DeafMuteHub({
               style={{
                 padding: '8px 16px',
                 borderRadius: '10px',
-                background: 'rgba(255, 255, 255, 0.8)',
-                border: '1px solid rgba(217, 180, 130, 0.45)',
-                color: '#92400E',
+                background: 'var(--bg-canvas)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--brand-amber)',
                 fontSize: '12px',
                 fontWeight: '700',
                 cursor: 'pointer',
@@ -255,7 +255,7 @@ export default function DeafMuteHub({
               boxShadow: '0 2px 8px rgba(15, 118, 110, 0.15)',
             }}
           >
-            <Activity size={14} /> {showBodyMap ? 'Hide 3D Body Map' : '🩺 3D Human Symptom Map'}
+            <Activity size={14} /> {showBodyMap ? 'Hide 3D Body Map' : '3D Human Symptom Map'}
           </button>
         </div>
       </div>
@@ -278,24 +278,22 @@ export default function DeafMuteHub({
       <div
         style={{
           padding: '22px',
-          borderRadius: '20px',
-          background: 'rgba(255, 255, 255, 0.75)',
-          border: '1px solid rgba(217, 180, 130, 0.4)',
-          backdropFilter: 'blur(16px)',
+          borderRadius: '16px',
+          background: 'var(--bg-canvas)',
+          border: '1px solid var(--border-hairline)',
           display: 'flex',
           flexDirection: 'column',
           gap: '16px',
-          boxShadow: '0 8px 24px rgba(180, 83, 9, 0.04)',
         }}
       >
         {/* Header row */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div>
-            <span style={{ fontSize: '13px', fontWeight: '800', color: '#B45309' }}>
-              📝 Sentence Construction Shelf ({accumulatedTokens.length} Gestures Selected)
+            <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--brand-amber)' }}>
+              Sentence Construction Shelf ({accumulatedTokens.length} Gestures Selected)
             </span>
-            <span style={{ fontSize: '12px', color: '#78716C', marginLeft: '10px' }}>
-              ISL Grammar Order: Subject ➔ Object ➔ Verb/Action
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginLeft: '10px' }}>
+              ISL Grammar Order: Subject -&gt; Object -&gt; Verb/Action
             </span>
           </div>
 

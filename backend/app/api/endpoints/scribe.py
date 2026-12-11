@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.api.endpoints.consultation import get_db_connection, get_patient_profile_by_id
 from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
-from app.core.llm_gateway import generate_clinical_json
+from app.core.gemini_client import generate_clinical_json
 
 router = APIRouter()
 
@@ -86,7 +86,7 @@ class TranscribeAuditResponse(BaseModel):
 
 
 def _extract_soap_with_gemini(raw_text: str, prescribed_drugs: List[str]) -> Optional[dict]:
-    if not settings.GEMINI_API_KEY and not settings.FEATHERLESS_API_KEY:
+    if not settings.GEMINI_API_KEY:
         return None
     prompt = f"""You are a clinical medical scribe. Parse the following real doctor-patient transcript into concise SOAP fields.
 Transcript: "{raw_text}"

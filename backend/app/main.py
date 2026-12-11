@@ -9,7 +9,6 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from app.api.router import api_router
 from app.core.config import settings
-from app.core.llm_gateway import get_active_ai_providers
 
 
 def run_startup_diagnostics():
@@ -65,10 +64,9 @@ def run_startup_diagnostics():
     except Exception as exc:
         db_status = f"{YELLOW}WARNING ({exc}){RESET}"
 
-    # 3. Multi-Provider AI Engine (Gemini 2.5 Flash + Featherless AI)
-    active_providers = get_active_ai_providers()
-    if settings.GEMINI_API_KEY or settings.FEATHERLESS_API_KEY:
-        gemini_status = f"{GREEN}ONLINE ({', '.join(active_providers)}){RESET}"
+    # 3. Gemini Clinical Grammar & OCR Engine
+    if settings.GEMINI_API_KEY and len(settings.GEMINI_API_KEY.strip()) > 10:
+        gemini_status = f"{GREEN}ONLINE ({settings.GEMINI_MODEL} Connected){RESET}"
     else:
         gemini_status = f"{YELLOW}STANDALONE (40-Template Clinical Lexicon & NLEM Matrix Active){RESET}"
 
@@ -141,12 +139,13 @@ app.include_router(api_router, prefix=settings.API_PREFIX)
 @app.get("/", tags=["System"])
 async def root():
     """SignBridge Universal API Root Overview."""
+    ai_mode = f"Gemini ({settings.GEMINI_MODEL})" if (settings.GEMINI_API_KEY and len(settings.GEMINI_API_KEY.strip()) > 10) else "Offline Clinical Lexicon Engine"
     return {
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "status": "online",
         "documentation": "/docs",
-        "active_ai_providers": get_active_ai_providers(),
+        "active_ai_provider": ai_mode,
         "supported_languages": settings.SUPPORTED_LANGUAGES,
         "modules": [
             "Deaf/Mute ISL Gesture Classifier (/api/gesture)",

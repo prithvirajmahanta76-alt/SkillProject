@@ -412,6 +412,7 @@ async def gesture_stream_websocket(websocket: WebSocket):
                 "status": "UNCLEAR_REPEAT" if is_ambiguous else "RECOGNIZED",
                 "temporal_stability": round(stability, 3),
                 "motion_variance": round(motion_var, 4),
+                "two_hand_active": bool(data.get("secondary_raw_coordinates")),
                 "is_new_token_added": is_new_token,
                 "accumulated_tokens": accumulated_tokens,
                 "alternatives": alternatives,
