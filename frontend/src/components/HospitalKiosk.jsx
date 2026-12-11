@@ -12,10 +12,12 @@ import {
   HeartPulse,
   Mic,
   MapPin,
+  FileCheck,
 } from 'lucide-react';
 import LiveCameraTracker from './LiveCameraTracker';
 import AnatomicalBodyMap from './AnatomicalBodyMap';
 import AudioWaveVisualizer from './AudioWaveVisualizer';
+import IslSignAvatarCanvas from './IslSignAvatarCanvas';
 
 /**
  * HospitalKiosk
@@ -37,11 +39,14 @@ export default function HospitalKiosk({
   handleDoctorToGloss,
   doctorGlosses,
   doctorGrammarGloss,
+  doctorSignClips,
   isPlayingAudio,
   handlePlayAudio,
   isAnalyzingCough,
   coughResult,
   handleAnalyzeCough,
+  handleSaveConsultationAndOpenSlip,
+  isSavingConsult,
 }) {
   const [activeClipIndex, setActiveClipIndex] = useState(-1);
   const [isPlayingSequence, setIsPlayingSequence] = useState(false);
@@ -658,29 +663,38 @@ export default function HospitalKiosk({
               })}
             </div>
 
-            {activeClipIndex >= 0 && (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--border-hairline)',
-                  fontSize: '12px',
-                  color: 'var(--text-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <span>
-                  Rendering ISL Sign: <strong style={{ color: 'var(--brand-amber)' }}>{doctorGlosses[activeClipIndex]}</strong>
-                </span>
-                <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontFamily: 'var(--font-mono)' }}>
-                  Step {activeClipIndex + 1} / {doctorGlosses.length}
-                </span>
-              </div>
-            )}
+            {/* Real 21-Joint Animated ISL Hand Avatar Canvas */}
+            <IslSignAvatarCanvas
+              clips={doctorSignClips}
+              glosses={doctorGlosses}
+              activeClipIndex={activeClipIndex}
+            />
           </div>
+
+          {/* Save Real Consultation & Issue Dynamic OPD Slip */}
+          {handleSaveConsultationAndOpenSlip && (
+            <button
+              type="button"
+              onClick={handleSaveConsultationAndOpenSlip}
+              disabled={isSavingConsult}
+              style={{
+                padding: '12px 18px',
+                borderRadius: '10px',
+                background: 'var(--status-success)',
+                color: '#FFFFFF',
+                fontWeight: '700',
+                fontSize: '13px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                cursor: isSavingConsult ? 'wait' : 'pointer',
+              }}
+            >
+              <FileCheck size={16} />
+              {isSavingConsult ? 'Saving Consultation to Database...' : 'Save Consultation & Issue Official OPD Slip'}
+            </button>
+          )}
         </section>
       </div>
     </div>

@@ -215,3 +215,118 @@ def test_dynamic_patient_registration_and_allergy_propagation():
     assert alert is not None
     assert alert["has_allergy_conflict"] is True
     assert alert["allergen_detected"] == "Ibuprofen"
+
+
+def test_create_consultation_persists_dynamic_opd_slip():
+    r_pat = _run(
+        _req(
+            "POST",
+            "/api/consultation/patients",
+            json={
+                "name": "Aarav Panda",
+                "age": 34,
+                "blood_group": "B+",
+                "disability_type": "Deaf & Hard of Hearing",
+                "allergies": ["Penicillin"],
+                "chronic_conditions": [],
+            },
+        )
+    )
+    assert r_pat.status_code == 201
+    pid = r_pat.json()["id"]
+
+    r_consult = _run(
+        _req(
+            "POST",
+            "/api/consultation/create",
+            json={
+                "patient_id": pid,
+                "chief_complaint": "High fever for 3 days",
+                "regional_complaint": "३ दिन से तेज बुखार है।",
+                "isl_gloss_tokens": ["I", "FEVER"],
+                "icd10_code": "R50.9",
+            },
+        )
+    )
+    assert r_consult.status_code == 201
+    slip = r_consult.json()
+    assert slip["patient_name"] == "Aarav Panda"
+    assert slip["diagnosed_icd10"] == "R50.9 (Fever, Unspecified)"
+    assert "Penicillin" in slip["allergy_clearance_status"]
+    assert len(slip["prescriptions"]) >= 1
+
+    r_fetch = _run(_req("GET", f"/api/consultation/slip/{slip['consultation_id']}"))
+    assert r_fetch.status_code == 200
+    assert r_fetch.json()["patient_name"] == "Aarav Panda"
+
+
+def test_speech_tokenize_signs_includes_21_hand_landmarks():
+    r = _run(
+        _req(
+            "POST",
+            "/api/speech/tokenize-signs",
+            json={"text": "Take medicine after food", "language": "en"},
+        )
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data["clips"]) >= 1
+    for clip in data["clips"]:
+        assert "hand_landmarks" in clip
+        assert len(clip["hand_landmarks"]) == 21
+        for pt in clip["hand_landmarks"]:
+            assert len(pt) == 3
+
+
+def test_live_webcam_calibration_and_reset():
+    # Generate a distinct 21-point synthetic hand landmark pose
+    sample = [
+        {
+            "x": round(0.4 + 0.015 * i, 4),
+            "y": round(0.8 - 0.025 * (i % 5) - 0.004 * i, 4),
+            "z": round(-0.02 * (i % 4), 4),
+        }
+        for i in range(21)
+    ]
+    try:
+        r_cal = _run(
+            _req(
+                "POST",
+                "/api/gesture/calibrate",
+                json={"sign": "FEVER", "samples": [sample, sample]},
+            )
+        )
+        assert r_cal.status_code == 200
+        cal_data = r_cal.json()
+        assert cal_data["status"] == "calibrated"
+        assert "FEVER" in cal_data["calibrated_signs"]
+
+        r_pred = _run(
+            _req(
+                "POST",
+                "/api/gesture/predict",
+                json={"landmarks": sample, "handedness": "Right"},
+            )
+        )
+        assert r_pred.status_code == 200
+        pred = r_pred.json()
+        assert pred["sign"] == "FEVER"
+        assert pred["confidence"] >= 0.90
+    finally:
+        r_del = _run(_req("DELETE", "/api/gesture/calibrate"))
+        assert r_del.status_code == 200
+        assert r_del.json()["calibrated_signs"] == []
+
+
+def test_gesture_websocket_stream_63_floats():
+    from starlette.testclient import TestClient
+
+    coords = _build_prototype(ISL_PROTOTYPES["DOCTOR"]).tolist()
+    with TestClient(app) as client:
+        with client.websocket_connect("/api/gesture/ws/stream") as ws:
+            ws.send_json({"raw_coordinates": coords, "handedness": "Right"})
+            resp = ws.receive_json()
+            assert resp["event"] == "landmark_frame_processed"
+            assert resp["predicted_sign"] == "DOCTOR"
+            assert resp["predicted_gloss"] == "DOCTOR"
+            assert resp["confidence"] >= 0.70

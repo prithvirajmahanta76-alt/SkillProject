@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Printer, QrCode, X } from 'lucide-react';
 
 /**
@@ -6,23 +6,24 @@ import { Printer, QrCode, X } from 'lucide-react';
  * Authentic Bilingual Thermal Hospital OPD Consultation Slip
  */
 export default function OpdSlipModal({ onClose, slipData }) {
+  const [fallbackDate] = useState(() => new Date().toLocaleString('en-IN'));
   const data = slipData || {
     hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
     opdId: 'OPD-CIVIL-1794156577',
-    date: '19-Nov-2026 11:30 AM',
-    patientName: 'Abhishek Pattnaik',
-    ageGender: '28 Yrs / Male',
-    abhaNumber: '91-8421-9921-1049',
-    ward: 'General Medicine OPD - Room 14',
-    doctor: 'Dr. S. K. Mahapatra (MD, Reg #MED-74921)',
-    chiefComplaints: 'Acute Bronchitis, Fever (101°F), Dyspnea on Exertion (3 Days)',
-    icd10: 'J20.9 (Acute Bronchitis) / R50.9 (Fever Unspecified)',
-    vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98% | Temp: 101.2°F',
-    allergies: 'PENICILLIN CONTRAINDICATED (INTERCEPT ACTIVE)',
+    date: fallbackDate,
+    patientName: 'Rahul Sahoo',
+    ageGender: '28 Yrs / O+',
+    abhaNumber: '91-4829-1039-4820',
+    ward: 'General Medicine OPD - Unit 4',
+    doctor: 'Dr. Anjali Mishra (MD, General Medicine)',
+    chiefComplaints: 'Severe acute abdominal pain for 2 days',
+    regionalComplaint: 'डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।',
+    icd10: 'R10.9 (Unspecified Abdominal Pain)',
+    vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
+    allergies: 'CLEARED (Documented Allergies Avoided: Penicillin, Amoxicillin)',
     medications: [
-      { name: 'Tab. Azithromycin 500mg', dosage: '1 Tablet Daily (OD) after dinner for 5 days', duration: '5 Days' },
-      { name: 'Tab. Paracetamol 650mg (Dolo)', dosage: '1 Tablet Thrice Daily (TDS) SOS Fever', duration: '3 Days' },
-      { name: 'Syp. Levosalbutamol + Ambroxol', dosage: '10ml Thrice Daily (TDS) for cough relief', duration: '5 Days' },
+      { name: 'Tab. Dolo 650 (Paracetamol)', dosage: '1 tablet twice daily as needed', duration: '3 Days' },
+      { name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet daily before breakfast', duration: '5 Days' },
     ],
   };
 
@@ -136,6 +137,11 @@ export default function OpdSlipModal({ onClose, slipData }) {
           {/* Diagnosis & ICD-10 */}
           <div style={{ borderBottom: '1px dashed #A8A29E', paddingBottom: '10px', marginBottom: '10px' }}>
             <div><strong>Chief Complaint:</strong> {data.chiefComplaints}</div>
+            {data.regionalComplaint && (
+              <div style={{ fontSize: '11px', color: '#B45309', marginTop: '2px' }}>
+                <strong>Regional Note:</strong> {data.regionalComplaint}
+              </div>
+            )}
             <div style={{ color: '#0F766E', fontWeight: '700', marginTop: '2px' }}>
               Diagnosis (ICD-10): {data.icd10}
             </div>

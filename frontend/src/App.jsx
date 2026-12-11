@@ -107,8 +107,94 @@ export default function App() {
     chronic_conditions: ['Mild Bronchial Asthma'],
   });
   const [currentConsultId, setCurrentConsultId] = useState('OPD-CIVIL-1794156577');
+  const [activeSlipData, setActiveSlipData] = useState(null);
+  const [isSavingConsult, setIsSavingConsult] = useState(false);
   const [impactData, setImpactData] = useState(null);
   const [loadingImpact, setLoadingImpact] = useState(false);
+
+  const mapSlipToModalData = (slip) => ({
+    hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
+    opdId: slip.consultation_id,
+    date: new Date(slip.created_at || Date.now()).toLocaleString('en-IN'),
+    patientName: slip.patient_name,
+    ageGender: `${slip.age || 28} Yrs / ${slip.blood_group || 'O+'}`,
+    abhaNumber: slip.abha_id,
+    ward: slip.department || 'General Medicine OPD - Unit 4',
+    doctor: slip.doctor_name || 'Dr. Anjali Mishra (MD, General Medicine)',
+    chiefComplaints: slip.chief_complaint_english,
+    regionalComplaint: slip.chief_complaint_regional,
+    icd10: slip.diagnosed_icd10 || 'R10.9',
+    vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
+    allergies: slip.allergy_clearance_status || 'CLEARED',
+    medications: (slip.prescriptions || []).map((m) => ({
+      name: m.name,
+      dosage: m.dosage,
+      duration: m.duration,
+    })),
+  });
+
+  const handleOpenCurrentOpdSlip = async () => {
+    try {
+      const slip = await api.getConsultationSlip(currentConsultId);
+      if (slip && slip.patient_name === activePatient.name) {
+        setActiveSlipData(mapSlipToModalData(slip));
+      } else {
+        setActiveSlipData({
+          hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
+          opdId: currentConsultId,
+          date: new Date().toLocaleString('en-IN'),
+          patientName: activePatient.name,
+          ageGender: `${activePatient.age || 28} Yrs / ${activePatient.blood_group || 'O+'}`,
+          abhaNumber: activePatient.abha_id,
+          ward: 'General Medicine OPD - Unit 4',
+          doctor: 'Dr. Anjali Mishra (MD, General Medicine)',
+          chiefComplaints: synthesizedText,
+          regionalComplaint: translatedResult,
+          icd10: accumulatedTokens.includes('FEVER') ? 'R50.9 (Fever)' : 'R10.9 (Acute Abdominal Pain)',
+          vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
+          allergies: activePatient.allergies?.length
+            ? `DOCUMENTED ALLERGIES: ${activePatient.allergies.join(', ')}`
+            : 'CLEARED (No Known Allergies)',
+          medications: [
+            { name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet before breakfast', duration: '5 Days' },
+            { name: 'Tab. Dolo 650 (Paracetamol)', dosage: '1 tablet twice daily SOS', duration: '3 Days' },
+          ],
+        });
+      }
+    } catch {
+      setActiveSlipData(null);
+    }
+    setShowOpdModal(true);
+  };
+
+  const handleSaveConsultationAndOpenSlip = async () => {
+    setIsSavingConsult(true);
+    const hasFever = accumulatedTokens.includes('FEVER');
+    const hasChest = accumulatedTokens.includes('CHEST_PAIN') || accumulatedTokens.includes('CHEST');
+    const icdCode = hasChest ? 'R07.9' : hasFever ? 'R50.9' : 'R10.9';
+    try {
+      const saved = await api.createConsultation({
+        patient_id: activePatient.id,
+        doctor_name: 'Dr. Anjali Mishra (MD, General Medicine)',
+        department: 'General Medicine OPD - Unit 4',
+        chief_complaint: synthesizedText || 'Outpatient clinical consultation',
+        regional_complaint: translatedResult || '',
+        isl_gloss_tokens: accumulatedTokens,
+        icd10_code: icdCode,
+        snomed_ct_id: hasFever ? '386661006' : '21522001',
+        clinical_notes: `Recorded live via SignBridge Kiosk. Active patient ${activePatient.name} (${activePatient.id}).`,
+      });
+      if (saved && saved.consultation_id) {
+        setCurrentConsultId(saved.consultation_id);
+        setActiveSlipData(mapSlipToModalData(saved));
+        setShowOpdModal(true);
+      }
+    } catch {
+      handleOpenCurrentOpdSlip();
+    } finally {
+      setIsSavingConsult(false);
+    }
+  };
 
   // Sync default patient from live backend SQLite registry on mount
   useEffect(() => {
@@ -484,7 +570,7 @@ export default function App() {
             <CreditCard size={14} color="#0F766E" /> ABHA ID
           </button>
           <button
-            onClick={() => setShowOpdModal(true)}
+            onClick={handleOpenCurrentOpdSlip}
             style={{ padding: '7px 13px', borderRadius: '8px', background: 'var(--brand-teal)', color: '#FFFFFF', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <FileText size={14} /> OPD Slip
@@ -595,6 +681,8 @@ export default function App() {
               isAnalyzingCough={isAnalyzingCough}
               coughResult={coughResult}
               handleAnalyzeCough={handleAnalyzeCough}
+              handleSaveConsultationAndOpenSlip={handleSaveConsultationAndOpenSlip}
+              isSavingConsult={isSavingConsult}
             />
           )}
 
@@ -804,7 +892,7 @@ export default function App() {
 
       {/* MODAL 2: BILINGUAL THERMAL OPD CONSULTATION SLIP */}
       {showOpdModal && (
-        <OpdSlipModal onClose={() => setShowOpdModal(false)} />
+        <OpdSlipModal onClose={() => setShowOpdModal(false)} slipData={activeSlipData} />
       )}
 
       {/* MODAL 3: LIVE MULTI-PATIENT REGISTRY & INTAKE */}

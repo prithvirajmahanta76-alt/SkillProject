@@ -403,11 +403,26 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
         ]
 
     # Allergy Clearance Check
-    allergy_clearance = "CLEARED (No Allergen Conflict Detected)"
+    allergy_clearance = (
+        f"CLEARED (Documented Allergies Avoided: {', '.join(p_allergies)})"
+        if p_allergies
+        else "CLEARED (No Known Allergies)"
+    )
     for rx in rx_list:
         for allergen in p_allergies:
             if allergen.lower() in rx.name.lower():
                 allergy_clearance = f"ALERT: Contraindicated allergen {allergen} detected in prescription!"
+
+    icd_titles = {
+        "R10.9": "Unspecified Abdominal Pain",
+        "R50.9": "Fever, Unspecified",
+        "R07.9": "Chest Pain, Unspecified",
+        "R06.02": "Shortness of Breath",
+        "R51.9": "Headache, Unspecified",
+        "J20.9": "Acute Bronchitis",
+    }
+    icd_code_val = request.icd10_code or "R10.9"
+    icd_label = icd_titles.get(icd_code_val, "Outpatient Clinical Encounter")
 
     cursor.execute("""
         INSERT INTO consultations (
@@ -425,7 +440,7 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
         request.chief_complaint,
         request.regional_complaint,
         json.dumps(request.isl_gloss_tokens),
-        request.icd10_code or "R10.9",
+        icd_code_val,
         request.snomed_ct_id or "21522001",
         json.dumps([m.model_dump() for m in rx_list]),
         request.clinical_notes,
@@ -447,7 +462,7 @@ async def create_consultation(request: CreateConsultationRequest) -> Consultatio
         department=request.department,
         chief_complaint_english=request.chief_complaint,
         chief_complaint_regional=request.regional_complaint or "",
-        diagnosed_icd10=f"{request.icd10_code or 'R10.9'} (Abdominal Pain)",
+        diagnosed_icd10=f"{icd_code_val} ({icd_label})",
         diagnosed_snomed=f"{request.snomed_ct_id or '21522001'} (Clinical Finding)",
         prescriptions=rx_list,
         allergy_clearance_status=allergy_clearance,

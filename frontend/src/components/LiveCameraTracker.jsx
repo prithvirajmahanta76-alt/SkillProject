@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { Camera, VideoOff, Sparkles, AlertCircle, Wifi, WifiOff } from 'lucide-react';
+import { Camera, VideoOff, AlertCircle, Wifi, WifiOff, Sliders, RotateCcw } from 'lucide-react';
+import api, { API_BASE_URL } from '../services/api';
 
 /**
  * Hand Landmark skeleton connection pairs (MediaPipe Hands — 21 landmarks)
@@ -66,6 +67,9 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
   const cameraUtilRef = useRef(null);
   const wsRef = useRef(null);
   const mediapipeActiveRef = useRef(false);
+  const latestLandmarksRef = useRef(null);
+  const calSamplesRef = useRef([]);
+  const isCalibratingRef = useRef(false);
 
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [cameraError, setCameraError] = useState(null);
@@ -75,21 +79,27 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
   const [confidence, setConfidence] = useState(0.964);
   const [wsConnected, setWsConnected] = useState(false);
   const [isMediaPipeMode, setIsMediaPipeMode] = useState(false); // true = real MP, false = sim
+  const [calSign, setCalSign] = useState('PAIN');
+  const [calStatus, setCalStatus] = useState('');
 
-  // --- WebSocket connection to /api/gesture/ws/stream ---
+  // --- WebSocket connection to /api/gesture/ws/stream (derived dynamically from API_BASE_URL) ---
   const connectWS = useCallback(() => {
     try {
-      const ws = new WebSocket('ws://127.0.0.1:8000/api/gesture/ws/stream');
+      const wsBase = API_BASE_URL.replace(/^http/i, 'ws');
+      const ws = new WebSocket(`${wsBase}/gesture/ws/stream`);
       ws.onopen = () => setWsConnected(true);
       ws.onclose = () => setWsConnected(false);
       ws.onerror = () => setWsConnected(false);
       ws.onmessage = (evt) => {
         try {
           const data = JSON.parse(evt.data);
-          if (data.predicted_gloss) {
-            setDetectedSign(data.predicted_gloss);
+          const sign = data.predicted_sign || data.predicted_gloss;
+          if (sign && sign !== 'UNKNOWN') {
+            setDetectedSign(sign);
             setConfidence(parseFloat(data.confidence || 0.95));
-            if (onSignDetected) onSignDetected(data.predicted_gloss);
+            if (data.is_new_token_added && onSignDetected) {
+              onSignDetected(sign);
+            }
           }
         } catch { /* ignore parse errors */ }
       };
@@ -258,14 +268,22 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
 
       if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
         const mpLandmarks = results.multiHandLandmarks[0];
+        const pts21 = mpLandmarks.map((lm) => ({ x: lm.x, y: lm.y, z: lm.z || 0 }));
+        latestLandmarksRef.current = pts21;
         drawMediaPipeLandmarks(ctx, canvas.width, canvas.height, mpLandmarks);
 
-        // Send to WebSocket every frame
+        // If user triggered calibration recording, collect 10 real frames
+        if (isCalibratingRef.current && calSamplesRef.current.length < 10) {
+          calSamplesRef.current.push(pts21);
+        }
+
+        // Send normalized 63 floats to WebSocket every frame
         if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
           const payload = normalizeLandmarks(mpLandmarks);
-          wsRef.current.send(JSON.stringify({ landmarks: payload }));
+          wsRef.current.send(JSON.stringify({ raw_coordinates: payload }));
         }
       } else {
+        latestLandmarksRef.current = null;
         // No hand detected: draw empty grid
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       }
@@ -437,8 +455,8 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
             animation: 'pulse 1.5s infinite',
           }} />
           {isLiveMode
-            ? `🟢 ${isMediaPipeMode ? 'MediaPipe Live' : 'WebRTC Live'} (${fps} FPS)`
-            : `⚪ Edge Simulator (${fps} FPS)`}
+            ? `${isMediaPipeMode ? 'MediaPipe Live' : 'WebRTC Live'} (${fps} FPS)`
+            : `Edge Simulator (${fps} FPS)`}
         </div>
 
         {/* WS status — top right */}
@@ -462,19 +480,17 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
         <div
           style={{
             position: 'absolute', bottom: '12px', left: '12px',
-            padding: '6px 14px', borderRadius: '8px',
-            backgroundColor: 'rgba(28, 25, 23, 0.9)',
-            border: '1px solid rgba(217, 180, 130, 0.45)',
-            fontSize: '13px', color: '#FDE68A',
-            fontWeight: 'bold',
-            display: 'flex', alignItems: 'center', gap: '8px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
+            padding: '6px 12px', borderRadius: '8px',
+            backgroundColor: 'rgba(24, 24, 27, 0.9)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+            fontSize: '12px', color: '#FAFAFA',
+            fontWeight: '700',
+            display: 'flex', alignItems: 'center', gap: '6px',
           }}
         >
-          <Sparkles size={16} color="#D97706" />
-          Detected Sign:{' '}
-          <span style={{ color: '#F59E0B' }}>{detectedSign}</span>
-          {' '}({(confidence * 100).toFixed(1)}%)
+          <span>Detected:</span>
+          <span style={{ color: '#5EEAD4' }}>{detectedSign}</span>
+          <span style={{ color: '#A1A1AA', fontFamily: 'var(--font-mono)' }}>({(confidence * 100).toFixed(1)}%)</span>
         </div>
       </div>
 
@@ -485,24 +501,21 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
           onClick={toggleLiveCamera}
           disabled={isCameraStarting}
           style={{
-            display: 'flex', alignItems: 'center', gap: '8px',
-            padding: '8px 16px', borderRadius: '10px',
-            backgroundColor: isLiveMode ? 'rgba(239, 68, 68, 0.12)' : 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-            background: isLiveMode ? 'rgba(239, 68, 68, 0.12)' : 'linear-gradient(135deg, #B45309 0%, #D97706 100%)',
-            border: isLiveMode ? '1px solid #DC2626' : '1px solid rgba(255, 255, 255, 0.5)',
-            color: isLiveMode ? '#DC2626' : '#FFFFFF',
-            fontSize: '12px', fontWeight: 'bold',
+            display: 'flex', alignItems: 'center', gap: '6px',
+            padding: '7px 14px', borderRadius: '8px',
+            background: isLiveMode ? '#FEF2F2' : 'var(--brand-teal)',
+            border: isLiveMode ? '1px solid #FECACA' : '1px solid var(--brand-teal)',
+            color: isLiveMode ? '#B91C1C' : '#FFFFFF',
+            fontSize: '12px', fontWeight: '700',
             cursor: isCameraStarting ? 'wait' : 'pointer',
-            transition: 'all 0.2s',
-            boxShadow: isLiveMode ? 'none' : '0 4px 12px rgba(180, 83, 9, 0.2)',
           }}
         >
           {isCameraStarting ? (
-            '⏳ Starting MediaPipe…'
+            'Starting MediaPipe...'
           ) : isLiveMode ? (
-            <><VideoOff size={14} /> Stop Webcam (Switch to Simulation)</>
+            <><VideoOff size={14} /> Stop Webcam</>
           ) : (
-            <><Camera size={14} /> 🟢 Switch to Live MediaPipe Camera</>
+            <><Camera size={14} /> Start Live MediaPipe Camera</>
           )}
         </button>
 
@@ -511,11 +524,99 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
             <AlertCircle size={12} /> {cameraError}
           </span>
         ) : (
-          <span style={{ fontSize: '11px', color: '#57534E' }}>
+          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             {isMediaPipeMode
-              ? 'MediaPipe Hands CDN • 21 Landmarks → WS /api/gesture/ws/stream'
-              : 'MediaPipe Hand Pipeline • Sub-30ms Edge Inference'}
+              ? 'MediaPipe Hands -> WS /api/gesture/ws/stream'
+              : '21-Point Landmark Pipeline'}
           </span>
+        )}
+      </div>
+
+      {/* Live Hand Calibration Strip */}
+      <div
+        style={{
+          padding: '8px 10px',
+          borderRadius: '8px',
+          background: 'var(--bg-canvas)',
+          border: '1px solid var(--border-hairline)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <Sliders size={13} color="#0F766E" />
+          <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)' }}>Calibrate Hand:</span>
+          <select
+            value={calSign}
+            onChange={(e) => setCalSign(e.target.value)}
+            style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-strong)', fontSize: '11px', fontWeight: '600', background: '#fff' }}
+          >
+            {['PAIN', 'HELP', 'WATER', 'FEVER', 'DOCTOR', 'MEDICINE', 'STOMACH', 'CHEST', 'YES', 'NO'].map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!isLiveMode || !isMediaPipeMode) {
+                setCalStatus('Turn on Live Camera first to record your real hand landmarks.');
+                return;
+              }
+              calSamplesRef.current = [];
+              isCalibratingRef.current = true;
+              setCalStatus(`Recording ${calSign} (hold pose 1.5s)...`);
+              await new Promise((r) => setTimeout(r, 1500));
+              isCalibratingRef.current = false;
+              const recorded = calSamplesRef.current;
+              if (recorded.length === 0) {
+                setCalStatus('No hand detected in frame. Center hand and retry.');
+                return;
+              }
+              try {
+                const res = await api.calibrateSign(calSign, recorded);
+                setCalStatus(`Calibrated ${res.sign} (${res.samples_recorded} frames saved).`);
+              } catch {
+                setCalStatus('Calibration upload failed.');
+              }
+            }}
+            style={{
+              padding: '4px 10px',
+              borderRadius: '6px',
+              background: '#FFFFFF',
+              border: '1px solid var(--border-strong)',
+              fontSize: '11px',
+              fontWeight: '600',
+              color: 'var(--text-primary)',
+            }}
+          >
+            Record Pose
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await api.resetCalibration();
+                setCalStatus('Custom calibration cleared.');
+              } catch {
+                setCalStatus('Reset failed.');
+              }
+            }}
+            title="Reset calibration"
+            style={{ padding: '4px 7px', borderRadius: '6px', background: '#FFFFFF', border: '1px solid var(--border-hairline)', color: 'var(--text-muted)' }}
+          >
+            <RotateCcw size={12} />
+          </button>
+        </div>
+        {calStatus && (
+          <div style={{ width: '100%', fontSize: '11px', color: 'var(--brand-teal)', fontWeight: '600' }}>
+            {calStatus}
+          </div>
         )}
       </div>
     </div>

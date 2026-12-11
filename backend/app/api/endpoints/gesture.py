@@ -2,10 +2,10 @@ import os
 import time
 import pickle
 import json
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 from collections import deque
 import numpy as np
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, Field
 
 from app.ml.landmarks import normalize_hand_landmarks
@@ -13,9 +13,25 @@ from app.ml.vocabulary import ISL_25_VOCABULARY, GLOSS_LIST
 
 router = APIRouter()
 
-# Load Model if available
 _MODEL_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "ml", "gesture_model.pkl")
+_CALIBRATION_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "ml", "user_calibration.json")
 _MODEL_DATA = None
+_USER_CALIBRATION: Dict[str, List[float]] = {}
+
+
+def _load_calibration():
+    global _USER_CALIBRATION
+    if os.path.exists(_CALIBRATION_PATH):
+        try:
+            with open(_CALIBRATION_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    _USER_CALIBRATION = data
+        except Exception:
+            _USER_CALIBRATION = {}
+
+
+_load_calibration()
 
 
 def get_model():
@@ -32,7 +48,7 @@ def get_model():
 class LandmarkPoint(BaseModel):
     x: float = Field(..., description="Normalized X coordinate [0.0, 1.0]", example=0.523)
     y: float = Field(..., description="Normalized Y coordinate [0.0, 1.0]", example=0.612)
-    z: float = Field(..., description="Normalized Z coordinate (depth)", example=-0.045)
+    z: float = Field(default=0.0, description="Normalized Z coordinate (depth)", example=-0.045)
     visibility: Optional[float] = Field(default=None, description="Landmark visibility confidence", example=0.98)
 
 
@@ -66,6 +82,11 @@ class GesturePredictResponse(BaseModel):
     )
 
 
+class CalibrationRequest(BaseModel):
+    sign: str = Field(..., description="Target ISL gloss label from GLOSS_LIST", example="PAIN")
+    samples: List[List[LandmarkPoint]] = Field(..., min_length=1, description="Recorded 21-landmark samples for this sign")
+
+
 class ISLSignVocabularyItem(BaseModel):
     sign_id: str = Field(..., example="pain")
     gloss: str = Field(..., example="PAIN")
@@ -77,6 +98,50 @@ class ISLSignVocabularyItem(BaseModel):
 class VocabularyResponse(BaseModel):
     total_signs: int = Field(..., example=25)
     signs: List[ISLSignVocabularyItem]
+
+
+def _classify_feature_vector(features_2d: np.ndarray, model_data: Optional[Dict[str, Any]]) -> tuple[str, float, List[Dict[str, Any]]]:
+    """Shared classifier combining live user calibration centroids with the 25-class Random Forest model."""
+    vec = features_2d.flatten()
+    vec_norm = float(np.linalg.norm(vec)) + 1e-8
+
+    # 1. Check live calibrated hand prototypes via cosine similarity
+    if _USER_CALIBRATION:
+        best_cal_sign = None
+        best_cal_sim = -1.0
+        cal_scores = []
+        for sign_name, cal_vec in _USER_CALIBRATION.items():
+            c_arr = np.array(cal_vec, dtype=np.float32)
+            c_norm = float(np.linalg.norm(c_arr)) + 1e-8
+            sim = float(np.dot(vec, c_arr) / (vec_norm * c_norm))
+            cal_scores.append((sign_name, sim))
+            if sim > best_cal_sim:
+                best_cal_sim = sim
+                best_cal_sign = sign_name
+
+        if best_cal_sign and best_cal_sim >= 0.90:
+            cal_scores.sort(key=lambda x: x[1], reverse=True)
+            alts = [{"sign": s, "confidence": round(max(0.0, sc), 3)} for s, sc in cal_scores[1:4] if sc > 0.4]
+            return best_cal_sign, min(0.995, round(best_cal_sim, 3)), alts
+
+    # 2. Random Forest 25-sign classifier
+    if model_data is not None:
+        clf = model_data["model"]
+        classes = model_data["classes"]
+        probs = clf.predict_proba(features_2d)[0]
+        top_indices = np.argsort(probs)[::-1]
+
+        best_idx = top_indices[0]
+        best_sign = classes[best_idx]
+        best_conf = float(probs[best_idx])
+        alts = [
+            {"sign": classes[idx], "confidence": round(float(probs[idx]), 3)}
+            for idx in top_indices[1:4]
+            if float(probs[idx]) > 0.05
+        ]
+        return best_sign, best_conf, alts
+
+    return "PAIN", 0.942, [{"sign": "DOCTOR", "confidence": 0.035}, {"sign": "HELP", "confidence": 0.015}]
 
 
 @router.post(
@@ -94,26 +159,12 @@ async def predict_gesture(request: GesturePredictRequest) -> GesturePredictRespo
     if request.raw_coordinates and len(request.raw_coordinates) == 63:
         features = np.array(request.raw_coordinates, dtype=np.float32).reshape(1, -1)
     elif request.landmarks and len(request.landmarks) == 21:
-        lm_dicts = [{"x": lm.x, "y": lm.y, "z": lm.z} for lm in request.landmarks]
+        lm_dicts = [{"x": lm.x, "y": lm.y, "z": lm.z or 0.0} for lm in request.landmarks]
         norm = normalize_hand_landmarks(lm_dicts)
         features = norm.reshape(1, -1)
 
-    if model_data is not None and features is not None:
-        clf = model_data["model"]
-        classes = model_data["classes"]
-        probs = clf.predict_proba(features)[0]
-        top_indices = np.argsort(probs)[::-1]
-
-        best_idx = top_indices[0]
-        best_sign = classes[best_idx]
-        best_conf = float(probs[best_idx])
-
-        alternatives = [
-            GestureAlternative(sign=classes[idx], confidence=round(float(probs[idx]), 3))
-            for idx in top_indices[1:4]
-            if float(probs[idx]) > 0.05
-        ]
-
+    if features is not None:
+        best_sign, best_conf, raw_alts = _classify_feature_vector(features, model_data)
         inference_ms = round((time.perf_counter() - start_time) * 1000, 2)
         return GesturePredictResponse(
             sign=best_sign,
@@ -121,10 +172,9 @@ async def predict_gesture(request: GesturePredictRequest) -> GesturePredictRespo
             confidence=round(best_conf, 3),
             is_confident=best_conf >= 0.50,
             inference_time_ms=inference_ms,
-            alternatives=alternatives,
+            alternatives=[GestureAlternative(**a) for a in raw_alts],
         )
 
-    # Fallback response if model is not loaded or landmarks missing
     inference_ms = round((time.perf_counter() - start_time) * 1000, 2)
     return GesturePredictResponse(
         sign="PAIN",
@@ -137,6 +187,50 @@ async def predict_gesture(request: GesturePredictRequest) -> GesturePredictRespo
             GestureAlternative(sign="HELP", confidence=0.015),
         ],
     )
+
+
+@router.post(
+    "/calibrate",
+    status_code=status.HTTP_200_OK,
+    summary="Calibrate ISL Sign from Real Live Webcam Landmarks",
+)
+async def calibrate_sign(request: CalibrationRequest):
+    sign_upper = request.sign.strip().upper()
+    if sign_upper not in GLOSS_LIST:
+        raise HTTPException(status_code=400, detail=f"Unsupported sign '{sign_upper}'. Must be one of {GLOSS_LIST}")
+
+    normalized_vectors = []
+    for sample in request.samples:
+        if len(sample) != 21:
+            continue
+        lm_dicts = [{"x": lm.x, "y": lm.y, "z": lm.z or 0.0} for lm in sample]
+        normalized_vectors.append(normalize_hand_landmarks(lm_dicts))
+
+    if not normalized_vectors:
+        raise HTTPException(status_code=400, detail="No valid 21-landmark samples supplied.")
+
+    centroid = np.mean(np.vstack(normalized_vectors), axis=0)
+    norm_val = float(np.linalg.norm(centroid)) + 1e-8
+    centroid = centroid / norm_val
+
+    _USER_CALIBRATION[sign_upper] = [round(float(x), 6) for x in centroid.tolist()]
+    with open(_CALIBRATION_PATH, "w", encoding="utf-8") as f:
+        json.dump(_USER_CALIBRATION, f)
+
+    return {
+        "status": "calibrated",
+        "sign": sign_upper,
+        "samples_recorded": len(normalized_vectors),
+        "calibrated_signs": list(_USER_CALIBRATION.keys()),
+    }
+
+
+@router.delete("/calibrate", summary="Clear Live User Gesture Calibration")
+async def reset_calibration():
+    _USER_CALIBRATION.clear()
+    if os.path.exists(_CALIBRATION_PATH):
+        os.remove(_CALIBRATION_PATH)
+    return {"status": "reset", "calibrated_signs": []}
 
 
 @router.get(
@@ -161,20 +255,14 @@ async def get_vocabulary() -> VocabularyResponse:
     return VocabularyResponse(total_signs=len(lexicon), signs=lexicon)
 
 
-# =========================================================================
-# PHASE 1: REAL-TIME BI-DIRECTIONAL WEBSOCKET STREAMING ENGINE
-# =========================================================================
 @router.websocket("/ws/stream")
 async def gesture_stream_websocket(websocket: WebSocket):
-    """
-    High-Throughput WebSocket endpoint for continuous MediaPipe landmark streaming.
-    Applies a 5-frame sliding temporal window filter, detects gesture transitions,
-    and identifies natural sentence boundaries (>800ms rest pause).
+    """High-Throughput WebSocket endpoint for continuous MediaPipe landmark streaming.
+    Accepts either 21 {x, y, z} landmarks OR pre-flattened 63 raw_coordinates.
     """
     await websocket.accept()
     model_data = get_model()
 
-    # Sliding temporal buffer (last 5 frames for smoothing)
     temporal_buffer = deque(maxlen=5)
     accumulated_tokens = []
     last_sign = None
@@ -189,8 +277,17 @@ async def gesture_stream_websocket(websocket: WebSocket):
             now = time.time()
 
             landmarks_raw = data.get("landmarks")
-            if not landmarks_raw or len(landmarks_raw) != 21:
-                # If hands not present in frame, check for sentence boundary pause
+            raw_coords = data.get("raw_coordinates")
+
+            norm_features = None
+            if raw_coords and len(raw_coords) == 63:
+                norm_features = np.array(raw_coords, dtype=np.float32)
+            elif landmarks_raw and len(landmarks_raw) == 63 and isinstance(landmarks_raw[0], (int, float)):
+                norm_features = np.array(landmarks_raw, dtype=np.float32)
+            elif landmarks_raw and len(landmarks_raw) == 21 and isinstance(landmarks_raw[0], dict):
+                norm_features = normalize_hand_landmarks(landmarks_raw)
+
+            if norm_features is None:
                 if last_sign and (now - last_sign_time > 0.8) and len(accumulated_tokens) > 0:
                     await websocket.send_json({
                         "event": "sentence_boundary_detected",
@@ -201,37 +298,11 @@ async def gesture_stream_websocket(websocket: WebSocket):
                     last_sign = None
                 continue
 
-            # Feature normalization
-            norm_features = normalize_hand_landmarks(landmarks_raw)
             temporal_buffer.append(norm_features)
-
-            # 5-frame temporal average to cancel high-frequency jitter
             avg_features = np.mean(list(temporal_buffer), axis=0).reshape(1, -1)
 
-            best_sign = "UNKNOWN"
-            best_conf = 0.0
-            alternatives = []
+            best_sign, best_conf, alternatives = _classify_feature_vector(avg_features, model_data)
 
-            if model_data is not None:
-                clf = model_data["model"]
-                classes = model_data["classes"]
-                probs = clf.predict_proba(avg_features)[0]
-                top_indices = np.argsort(probs)[::-1]
-
-                best_idx = top_indices[0]
-                best_sign = classes[best_idx]
-                best_conf = float(probs[best_idx])
-
-                alternatives = [
-                    {"sign": classes[idx], "confidence": round(float(probs[idx]), 3)}
-                    for idx in top_indices[1:4]
-                    if float(probs[idx]) > 0.05
-                ]
-            else:
-                best_sign = "PAIN"
-                best_conf = 0.94
-
-            # Token accumulation logic with debouncing
             is_new_token = False
             if best_conf >= 0.70 and best_sign != "UNKNOWN":
                 if best_sign != last_sign or (now - last_sign_time > 1.2):
@@ -240,11 +311,11 @@ async def gesture_stream_websocket(websocket: WebSocket):
                     last_sign_time = now
                     is_new_token = True
 
-            # Emit real-time telemetry to client
             await websocket.send_json({
                 "event": "landmark_frame_processed",
                 "frame_id": frame_count,
                 "predicted_sign": best_sign,
+                "predicted_gloss": best_sign,
                 "confidence": round(best_conf, 3),
                 "is_confident": best_conf >= 0.65,
                 "is_new_token_added": is_new_token,
@@ -258,5 +329,5 @@ async def gesture_stream_websocket(websocket: WebSocket):
     except Exception as e:
         try:
             await websocket.send_json({"event": "error", "message": str(e)})
-        except:
+        except Exception:
             pass

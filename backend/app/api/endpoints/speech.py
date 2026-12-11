@@ -122,6 +122,32 @@ ISL_MEDICAL_DICTIONARY: Dict[str, Dict[str, Any]] = {
 }
 
 
+def _get_sign_landmarks_21(sign_word: str) -> List[List[float]]:
+    """Returns canonical 21 x [x, y, z] hand landmark coordinates for animated sign playback."""
+    from app.ml.train_model import ISL_PROTOTYPES, _build_prototype
+
+    alias_map = {
+        "TABLET": "MEDICINE",
+        "PATIENT": "HELP",
+        "REST": "WAIT",
+        "SIT": "WAIT",
+        "BEFORE": "STOP",
+        "AFTER": "THANK_YOU",
+        "MORNING": "HOSPITAL",
+        "NIGHT": "HEADACHE",
+        "DAYS": "WAIT",
+        "TEST": "DOCTOR",
+        "1": "PAIN",
+        "2": "DOCTOR",
+        "3": "WATER",
+        "5": "STOP",
+    }
+    key = sign_word.upper()
+    proto_key = key if key in ISL_PROTOTYPES else alias_map.get(key, "PLEASE")
+    flat = _build_prototype(ISL_PROTOTYPES[proto_key])
+    return [[round(float(flat[i * 3]), 4), round(float(flat[i * 3 + 1]), 4), round(float(flat[i * 3 + 2]), 4)] for i in range(21)]
+
+
 class SignClipItem(BaseModel):
     word: str = Field(..., example="PAIN")
     matched_type: str = Field(..., example="exact")
@@ -129,6 +155,7 @@ class SignClipItem(BaseModel):
     category: str = Field(default="general", example="symptom")
     duration_ms: int = Field(..., example=1000)
     transition_delay_ms: int = Field(default=150, example=150)
+    hand_landmarks: List[List[float]] = Field(default_factory=list, description="21 canonical [x, y, z] hand keypoints for avatar rendering")
 
 
 class SignSequenceRequest(BaseModel):
@@ -276,7 +303,8 @@ async def tokenize_to_sign_clips(request: SignSequenceRequest) -> SignSequenceRe
                     video_url=meta["video_url"],
                     category=meta.get("category", "general"),
                     duration_ms=dur,
-                    transition_delay_ms=150
+                    transition_delay_ms=150,
+                    hand_landmarks=_get_sign_landmarks_21(found_sign),
                 )
             )
 
@@ -294,7 +322,8 @@ async def tokenize_to_sign_clips(request: SignSequenceRequest) -> SignSequenceRe
                     video_url=meta["video_url"],
                     category=meta.get("category", "general"),
                     duration_ms=dur,
-                    transition_delay_ms=150
+                    transition_delay_ms=150,
+                    hand_landmarks=_get_sign_landmarks_21(key),
                 )
             )
         matched_tokens = fallback_tokens

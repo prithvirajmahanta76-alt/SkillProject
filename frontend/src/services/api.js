@@ -64,6 +64,16 @@ export const api = {
     return response.data;
   },
 
+  calibrateSign: async (sign, samples) => {
+    const response = await client.post('/gesture/calibrate', { sign, samples });
+    return response.data;
+  },
+
+  resetCalibration: async () => {
+    const response = await client.delete('/gesture/calibrate');
+    return response.data;
+  },
+
   // 2. Gemini Translation & Grammar Synthesizer
   synthesizeSentence: async (tokens, targetLanguage = 'hi', medicalContext = 'emergency_room', patientId = 'PAT-9842') => {
     const response = await client.post('/translate/synthesize', {
