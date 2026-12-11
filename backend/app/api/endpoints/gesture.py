@@ -330,7 +330,7 @@ async def get_vocabulary() -> VocabularyResponse:
             gloss=item["gloss"],
             category=item["category"],
             description=f"ISL Sign for {item['gloss']} ({item['hindi']})",
-            video_asset_url=f"/assets/signs/{item['id']}.mp4",
+            video_asset_url=f"canvas://isl-21pt/{item['id']}",
         )
         for item in ISL_25_VOCABULARY
     ]

@@ -508,13 +508,14 @@ async def check_drug_drug_interactions(request: DDICheckRequest) -> DDICheckResp
                 )
             )
 
-    # Check newly prescribed drugs against patient allergies
+    # Check newly prescribed drugs against patient allergies using full class cross-reactivity engine
     allergy_conflicts = []
+    p_allergies = patient.get("allergies", [])
     for new_drug in request.new_prescribed_drugs:
-        for allergen in patient.get("allergies", []):
-            if allergen.lower() in new_drug.lower() or (allergen.lower() == "penicillin" and "augmentin" in new_drug.lower()):
-                allergy_conflicts.append(f"Patient has documented {allergen} allergy! Prescribed '{new_drug}' is contraindicated.")
-                has_critical = True
+        conflict = check_drug_allergy_conflicts(p_allergies, new_drug)
+        if conflict:
+            allergy_conflicts.append(conflict["reason"])
+            has_critical = True
 
     if has_critical:
         clearance = "BLOCKED (Critical Contraindication Detected)"

@@ -63,7 +63,13 @@ const INITIAL_AUDIT = {
   created_at: new Date().toISOString(),
 };
 
-export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
+export default function AmbientScribe({
+  activePatient = null,
+  currentConsultId = 'OPD-CIVIL-1794156577',
+  isPlayingAudio,
+  handlePlayAudio,
+}) {
+  const activePatientId = activePatient?.id || 'PAT-9842';
   const [isRecording, setIsRecording] = useState(false);
   const [isAuditing, setIsAuditing] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState(DEFAULT_TRANSCRIPT);
@@ -71,7 +77,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
   const [micBars, setMicBars] = useState(() => new Array(18).fill(18));
   const [speechStatus, setSpeechStatus] = useState('Web Speech STT + Real Mic Analyser Ready');
   const [auditData, setAuditData] = useState(INITIAL_AUDIT);
-  const [selectedConsultId] = useState('OPD-CIVIL-1794156577');
+  const selectedConsultId = currentConsultId || 'OPD-CIVIL-1794156577';
   const [activeTab, setActiveTab] = useState('soap');
 
   const recognitionRef = useRef(null);
@@ -120,7 +126,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
       try {
         const res = await api.transcribeAndAuditConsultation(
           selectedConsultId,
-          'PAT-9842',
+          activePatientId,
           'Dr. Anjali Mishra',
           textToAudit,
           null,
@@ -133,7 +139,7 @@ export default function AmbientScribe({ isPlayingAudio, handlePlayAudio }) {
         setIsAuditing(false);
       }
     },
-    [selectedConsultId, liveTranscript, candidateDrugsInput]
+    [selectedConsultId, activePatientId, liveTranscript, candidateDrugsInput]
   );
 
   const toggleRecording = async () => {

@@ -446,3 +446,94 @@ def test_hl7_fhir_r4_complete_bundle_export():
     assert bundle["resourceType"] == "Bundle"
     resource_types = {entry["resource"]["resourceType"] for entry in bundle["entry"]}
     assert {"Patient", "Encounter", "Condition", "AllergyIntolerance", "MedicationRequest"}.issubset(resource_types)
+
+
+def test_tts_engine_odia_transliteration_and_chunking_unit():
+    from app.core.tts_engine import odia_to_phonetic_devanagari, _chunk_text
+    from app.core.clinical_safety import check_drug_allergy_conflicts
+
+    deva = odia_to_phonetic_devanagari("ନମସ୍କାର")
+    assert all("\u0900" <= ch <= "\u097F" for ch in deva)
+    chunks = _chunk_text("Word " * 80, max_len=60)
+    assert len(chunks) > 1
+    assert all(len(c) <= 60 for c in chunks)
+
+    # Sulfa & NSAID cross-reactivity unit tests
+    sulfa_hit = check_drug_allergy_conflicts(["Sulfa"], "Sulfamethoxazole Trimethoprim")
+    assert sulfa_hit is not None and sulfa_hit["severity"] == "CRITICAL"
+    nsaid_hit = check_drug_allergy_conflicts(["Ibuprofen"], "Diclofenac 50mg")
+    assert nsaid_hit is not None and nsaid_hit["severity"] == "CRITICAL"
+
+
+def test_cough_analyze_real_wav_dsp():
+    import base64
+    import io
+    import math
+    import struct
+    import wave
+
+    # Synthesize a real 16-bit PCM sine wave at 2650 Hz (wheeze frequency range)
+    sr = 16000
+    n_samples = 4000
+    frames = struct.pack(
+        "<" + "h" * n_samples,
+        *[int(12000 * math.sin(2 * math.pi * 2650 * i / sr)) for i in range(n_samples)],
+    )
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(frames)
+    b64_wav = base64.b64encode(buf.getvalue()).decode("ascii")
+
+    r_wheeze = _run(_req("POST", "/api/speech/analyze-cough", json={"audio_base64": b64_wav, "patient_id": "PAT-9842"}))
+    assert r_wheeze.status_code == 200
+    d_wheeze = r_wheeze.json()
+    assert d_wheeze["analysis_source"] == "live_microphone_dsp"
+    assert d_wheeze["acoustic_features"]["spectral_centroid_hz"] > 2200
+    assert "WHEEZING_STRIDOR" in d_wheeze["biomarker_detected"]
+
+    r_quiet = _run(
+        _req(
+            "POST",
+            "/api/speech/analyze-cough",
+            json={"measured_spectral_centroid_hz": 420.0, "measured_zcr": 0.03, "patient_id": "PAT-9842"},
+        )
+    )
+    assert r_quiet.status_code == 200
+    assert r_quiet.json()["analysis_source"] == "live_microphone_dsp"
+    assert "CLEAR_NORMAL_RESPIRATION" in r_quiet.json()["biomarker_detected"]
+
+
+def test_abdm_strict_lookup_and_real_sqlite_analytics():
+    # Bogus ABHA ID must 404 strictly (never fall back to PAT-9842)
+    r_bad = _run(_req("POST", "/api/consultation/abdm/v1/verify-abha", json={"abha_id": "99-0000-0000-9999"}))
+    assert r_bad.status_code == 404
+
+    r_ok = _run(_req("POST", "/api/consultation/abdm/v1/verify-abha", json={"abha_id": "91-4829-1039-4820"}))
+    assert r_ok.status_code == 200
+    assert r_ok.json()["patient_id"] == "PAT-9842"
+
+    r_rep = _run(_req("GET", "/api/consultation/analytics/impact-report"))
+    assert r_rep.status_code == 200
+    rep = r_rep.json()
+    assert rep["reporting_period"] == "Live SQLite Hospital Registry Aggregate"
+    assert rep["total_patient_encounters"] >= 1
+
+
+def test_emergency_sos_persists_to_sqlite():
+    r_sos = _run(
+        _req(
+            "POST",
+            "/api/emergency/trigger-sos",
+            json={"emergency_type": "DOCTOR_NEEDED", "patient_id": "PAT-9842", "location_tag": "Ward 2 Bed 5"},
+        )
+    )
+    assert r_sos.status_code == 200
+    sos_id = r_sos.json()["sos_id"]
+    assert r_sos.json()["dispatch_notifications"]["nursing_station"] == "PERSISTED_TO_SQLITE"
+
+    r_list = _run(_req("GET", "/api/emergency/alerts"))
+    assert r_list.status_code == 200
+    assert any(a["sos_id"] == sos_id for a in r_list.json()["alerts"])

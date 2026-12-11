@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Volume2, X, Languages } from 'lucide-react';
 
 /**
  * FloatingBilingualCaptions
- * Clean, non-intrusive bottom-right subtitle toast shown during active audio playback.
+ * Clean bottom-right subtitle toast shown during active audio playback.
  */
 export default function FloatingBilingualCaptions({
   primaryText,
@@ -13,9 +13,16 @@ export default function FloatingBilingualCaptions({
   onReplayAudio,
   onDismiss,
 }) {
-  const [dismissedText, setDismissedText] = useState('');
+  const [hiddenForCurrentPlay, setHiddenForCurrentPlay] = useState(false);
 
-  if (!isPlaying || !primaryText || dismissedText === primaryText) return null;
+  useEffect(() => {
+    if (!isPlaying) {
+      const t = setTimeout(() => setHiddenForCurrentPlay(false), 0);
+      return () => clearTimeout(t);
+    }
+  }, [isPlaying]);
+
+  if (!isPlaying || !primaryText || hiddenForCurrentPlay) return null;
 
   return (
     <div
@@ -67,7 +74,7 @@ export default function FloatingBilingualCaptions({
           <button
             type="button"
             onClick={() => {
-              setDismissedText(primaryText);
+              setHiddenForCurrentPlay(true);
               if (onDismiss) onDismiss();
             }}
             aria-label="Close captions"

@@ -19,6 +19,7 @@ import {
   Crosshair,
 } from 'lucide-react';
 import api from '../services/api';
+import { speakTextAloud } from '../services/audioPlayer';
 
 /** Dynamic CDN loader for MediaPipe Face Mesh */
 function loadMediaPipeFaceMesh() {
@@ -107,18 +108,10 @@ export default function MotorHandsFree({
   const consecutiveBlinksRef = useRef(0);
   const lastActionExecutedTimeRef = useRef(0);
 
-  // Sound & Speech synthesizer
+  // Sound & Speech synthesizer routed through live backend MP3 TTS + local fallback
   const speakFeedback = useCallback((text) => {
-    if (!voiceFeedbackEnabled || typeof window === 'undefined' || !window.speechSynthesis) return;
-    try {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 1.05;
-      utterance.pitch = 1.0;
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      // Audio speech fallback
-    }
+    if (!voiceFeedbackEnabled || !text) return;
+    speakTextAloud(text, 'en-IN', { rate: 1.05 }).catch(() => {});
   }, [voiceFeedbackEnabled]);
 
   // Execute Action Handler

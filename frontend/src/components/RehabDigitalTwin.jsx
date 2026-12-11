@@ -106,7 +106,8 @@ const INITIAL_SESSION_HISTORY = [
   },
 ];
 
-export default function RehabDigitalTwin({ handlePlayAudio }) {
+export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio }) {
+  const activePatientId = activePatient?.id || 'PAT-9842';
   const [selectedProtocol, setSelectedProtocol] = useState(PROTOCOLS[0]);
   const [isExercising, setIsExercising] = useState(false);
   const [currentAngle, setCurrentAngle] = useState(45.0);
@@ -236,23 +237,23 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
 
   const loadHistory = useCallback(async () => {
     try {
-      const res = await api.getRehabHistory('PAT-9842');
+      const res = await api.getRehabHistory(activePatientId);
       if (Array.isArray(res) && res.length > 0) {
         setSessionHistory(res);
       }
     } catch {
       // Fallback
     }
-  }, []);
+  }, [activePatientId]);
 
-  // Fetch session history on mount
+  // Fetch session history on mount / patient change
   useEffect(() => {
     let active = true;
-    api.getRehabHistory('PAT-9842')
+    api.getRehabHistory(activePatientId)
       .then((res) => { if (active && Array.isArray(res) && res.length > 0) setSessionHistory(res); })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [activePatientId]);
 
   const stopLivePose = useCallback(() => {
     if (cameraObjRef.current) {
@@ -354,7 +355,7 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
           const now = Date.now();
           if (now - lastApiCallRef.current > 700) {
             lastApiCallRef.current = now;
-            api.evaluatePose(selectedProtocol.id, lms.slice(0, 33), selectedProtocol.target_angle, 0, 'PAT-9842')
+            api.evaluatePose(selectedProtocol.id, lms.slice(0, 33), selectedProtocol.target_angle, 0, activePatientId)
               .then((evalRes) => {
                 if (evalRes) {
                   setCompensatoryFlags(evalRes.compensatory_flags || []);
@@ -440,7 +441,7 @@ export default function RehabDigitalTwin({ handlePlayAudio }) {
     try {
       const rom = Math.min(Math.round((currentAngle / selectedProtocol.target_angle) * 100), 100);
       await api.logRehabSession({
-        patient_id: 'PAT-9842',
+        patient_id: activePatientId,
         exercise_name: selectedProtocol.name,
         target_angle: selectedProtocol.target_angle,
         achieved_angle: currentAngle,

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.security import extract_optional_actor, require_role
+from app.core.tts_engine import synthesize_speech_mp3
 
 router = APIRouter()
 
@@ -1033,17 +1034,20 @@ class ABDMConsentHIUResponse(BaseModel):
     response_model=ABHAVerifyResponse,
     status_code=status.HTTP_200_OK,
     summary="ABDM Milestone 1 (M1): Verify Patient ABHA Health ID",
-    description="Authenticates ABHA Health ID against National Health Authority registry with KYC clearance.",
+    description="Authenticates ABHA Health ID against SQLite hospital registry with strict lookup.",
 )
 async def abdm_verify_abha(request: ABHAVerifyRequest) -> ABHAVerifyResponse:
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute("SELECT id, name, abha_id, age, blood_group, disability_type, allergies FROM patients WHERE abha_id = ? OR id = 'PAT-9842'", (request.abha_id,))
+    cur.execute(
+        "SELECT id, name, abha_id, age, blood_group, disability_type, allergies FROM patients WHERE abha_id = ? OR id = ?",
+        (request.abha_id.strip(), request.abha_id.strip()),
+    )
     row = cur.fetchone()
     conn.close()
 
     if not row:
-        raise HTTPException(status_code=404, detail=f"ABHA ID {request.abha_id} not found in hospital or NHA cache.")
+        raise HTTPException(status_code=404, detail=f"ABHA ID {request.abha_id} not found in hospital or NHA registry.")
 
     p_id, p_name, p_abha, p_age, p_blood, p_disability, p_allergies_json = row
     allergies = json.loads(p_allergies_json or "[]")
@@ -1054,7 +1058,7 @@ async def abdm_verify_abha(request: ABHAVerifyRequest) -> ABHAVerifyResponse:
         abha_address=f"{p_name.lower().replace(' ', '.')}@abdm",
         patient_id=p_id,
         patient_name=p_name,
-        gender="Male",
+        gender="Verified",
         age=p_age or 28,
         verification_status="KYC_VERIFIED",
         abdm_milestone="M1_VERIFIED",
@@ -1076,10 +1080,15 @@ async def abdm_link_hip_record(request: ABDMHIPLinkRequest) -> ABDMHIPLinkRespon
     cur = conn.cursor()
     cur.execute("SELECT id, abha_id, patient_id FROM consultations WHERE id = ?", (request.consultation_id,))
     row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Consultation {request.consultation_id} not found for ABDM linking.")
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    care_ctx = f"CARE-CTX-9842-OPD-{request.consultation_id[-6:]}"
-    record_id = f"ABDM-REC-{int(time.time())}"
+    actual_patient_id = row[2]
+    actual_abha = row[1] or request.abha_id
+    care_ctx = f"CARE-CTX-{actual_patient_id}-{request.consultation_id[-6:]}"
+    record_id = f"ABDM-REC-{uuid.uuid4().hex[:8].upper()}"
 
     cur.execute("""
         INSERT INTO abdm_records (
@@ -1088,12 +1097,12 @@ async def abdm_link_hip_record(request: ABDMHIPLinkRequest) -> ABDMHIPLinkRespon
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         record_id,
-        request.abha_id,
-        "PAT-9842",
+        actual_abha,
+        actual_patient_id,
         care_ctx,
         request.consultation_id,
         f"ARTEFACT-NHA-{request.consultation_id[-6:]}",
-        json.dumps({"resourceType": "Bundle", "type": "document"}),
+        json.dumps({"resourceType": "Bundle", "type": "document", "encounterId": request.consultation_id}),
         "SYNCED",
         now_iso
     ))
@@ -1101,7 +1110,7 @@ async def abdm_link_hip_record(request: ABDMHIPLinkRequest) -> ABDMHIPLinkRespon
     conn.close()
 
     return ABDMHIPLinkResponse(
-        abha_id=request.abha_id,
+        abha_id=actual_abha,
         consultation_id=request.consultation_id,
         care_context_reference=care_ctx,
         hip_id="IN2110000042_CIVIL_HOSP",
@@ -1121,27 +1130,32 @@ async def abdm_link_hip_record(request: ABDMHIPLinkRequest) -> ABDMHIPLinkRespon
 async def abdm_consent_request(request: ABDMConsentHIURequest) -> ABDMConsentHIUResponse:
     conn = get_db_connection()
     cur = conn.cursor()
-    cur.execute("SELECT name, abha_id, allergies, chronic_conditions FROM patients WHERE abha_id = ? OR id = 'PAT-9842'", (request.abha_id,))
+    cur.execute(
+        "SELECT id, name, abha_id, allergies, chronic_conditions FROM patients WHERE abha_id = ? OR id = ?",
+        (request.abha_id.strip(), request.abha_id.strip()),
+    )
     row = cur.fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Patient with ABHA ID {request.abha_id} not found.")
 
-    cur.execute("SELECT count(*) FROM consultations WHERE patient_id = 'PAT-9842'")
+    p_id, p_name, p_abha, p_all_json, p_cond_json = row
+    cur.execute("SELECT count(*) FROM consultations WHERE patient_id = ?", (p_id,))
     enc_count = cur.fetchone()[0]
     conn.close()
 
-    p_name = row[0] if row else "Rahul Sahoo"
-    p_abha = row[1] if row else request.abha_id
-    allergies = json.loads(row[2] or "[]") if row else ["Penicillin", "Amoxicillin"]
-    conditions = json.loads(row[3] or "[]") if row else ["Mild Bronchial Asthma"]
+    allergies = json.loads(p_all_json or "[]")
+    conditions = json.loads(p_cond_json or "[]")
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     return ABDMConsentHIUResponse(
-        consent_artefact_id=f"ARTEFACT-NHA-{int(time.time())}",
+        consent_artefact_id=f"ARTEFACT-NHA-{uuid.uuid4().hex[:6].upper()}",
         consent_status="GRANTED",
         abha_id=p_abha,
         patient_name=p_name,
         chronic_conditions=conditions,
         historical_allergies=allergies,
-        past_encounters_count=max(enc_count, 1),
+        past_encounters_count=enc_count,
         abdm_milestone="M3_HIU_CONSENT_PULLED",
         timestamp_iso=now_iso
     )
@@ -1460,42 +1474,82 @@ class HospitalImpactReportResponse(BaseModel):
     "/analytics/impact-report",
     response_model=HospitalImpactReportResponse,
     status_code=status.HTTP_200_OK,
-    summary="Get Hospital Kiosk ROI & Clinical Impact Telemetry",
-    description="Calculates life-saving clinical metrics, allergy blocks count, and administrative time savings for hospital review.",
+    summary="Get Hospital Kiosk ROI & Live SQLite Clinical Telemetry",
+    description="Aggregates real SQLite consultation counts, disability breakdowns, top ICD-10 morbidity, and allergy blocks.",
 )
 async def get_hospital_impact_report() -> HospitalImpactReportResponse:
     conn = get_db_connection()
     cur = conn.cursor()
+
     cur.execute("SELECT count(*) FROM consultations")
-    total_enc = cur.fetchone()[0]
+    total_enc = cur.fetchone()[0] or 0
 
     cur.execute("SELECT count(*) FROM abdm_records WHERE sync_status = 'SYNCED'")
-    synced_count = cur.fetchone()[0]
+    synced_count = cur.fetchone()[0] or 0
+    cur.execute("SELECT count(*) FROM abdm_records")
+    total_abdm = cur.fetchone()[0] or 0
+
+    # Real allergy / flagged drug audit count from ambient notes
+    cur.execute("SELECT flagged_drugs_json FROM ambient_notes")
+    flagged_blocks = 0
+    for (fj,) in cur.fetchall():
+        try:
+            flagged_blocks += len(json.loads(fj or "[]"))
+        except Exception:
+            pass
+
+    # Real patient disability distribution
+    cur.execute("SELECT disability_type, count(*) FROM patients GROUP BY disability_type")
+    dis_rows = cur.fetchall()
+    total_pats = sum(r[1] for r in dis_rows) or 1
+    dis_breakdown = {
+        (r[0] or "General OPD Accessibility"): f"{round((r[1] / total_pats) * 100, 1)}%"
+        for r in dis_rows
+    } or {"Deaf & Speech Impaired (ISL Primary)": "100.0%"}
+
+    # Real ICD-10 encounter counts
+    icd_labels = {
+        "R10.9": "Acute Abdominal Pain",
+        "R50.9": "Pyrexia / Fever",
+        "R07.9": "Acute Chest Pain",
+        "R06.02": "Dyspnea / Breathlessness",
+        "R51.9": "Headache",
+        "J20.9": "Acute Bronchitis",
+    }
+    cur.execute("""
+        SELECT COALESCE(icd10_code, 'R10.9'), count(*) as cnt
+        FROM consultations
+        GROUP BY COALESCE(icd10_code, 'R10.9')
+        ORDER BY cnt DESC
+        LIMIT 5
+    """)
+    icd_rows = cur.fetchall()
     conn.close()
 
-    total_enc = max(total_enc, 4)
+    top_conditions = [
+        ConditionCount(
+            icd10=code,
+            condition=icd_labels.get(code, f"Clinical Encounter ({code})"),
+            count=cnt,
+        )
+        for code, cnt in icd_rows
+    ] or [ConditionCount(icd10="R10.9", condition="Acute Abdominal Pain", count=0)]
+
     hours_saved = round((total_enc * 18.5) / 60.0, 1)
+    abdm_rate = round((synced_count / total_abdm) * 100, 1) if total_abdm > 0 else 100.0
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     return HospitalImpactReportResponse(
         hospital_name="Government Civil Hospital - SignBridge Universal Kiosk Division",
-        reporting_period="Operational Deployment Baseline",
+        reporting_period="Live SQLite Hospital Registry Aggregate",
         total_patient_encounters=total_enc,
-        critical_allergy_contraindications_blocked=max(2, total_enc // 2),
+        critical_allergy_contraindications_blocked=flagged_blocks,
         average_triage_minutes_saved_per_patient=18.5,
         estimated_total_staff_hours_saved=hours_saved,
-        disability_demographics_percentage={
-            "Deaf & Mute (ISL Gestures)": "62.5%",
-            "Blind & Low Vision (Speech/OCR)": "22.5%",
-            "Motor Impaired (Face Mesh/Nod)": "15.0%"
-        },
-        top_diagnosed_conditions=[
-            ConditionCount(icd10="R10.9", condition="Acute Abdominal Pain", count=max(total_enc - 2, 2)),
-            ConditionCount(icd10="R07.9", condition="Acute Chest Pain / Triage Red", count=2),
-            ConditionCount(icd10="J45.9", condition="Bronchial Asthma Exacerbation", count=1)
-        ],
+        disability_demographics_percentage=dis_breakdown,
+        top_diagnosed_conditions=top_conditions,
         edge_offline_uptime_percentage=99.98,
-        abdm_health_locker_sync_rate=100.0,
+        abdm_health_locker_sync_rate=abdm_rate,
         generated_at_iso=now_iso
     )
 
@@ -1556,41 +1610,17 @@ async def get_audio_prescription(consultation_id: str, request: AudioPrescriptio
         rx_str = " ".join(rx_narratives)
         narrative = f"Hello {slip.patient_name}. Official Civil Hospital prescription instructions: {rx_str} Safety alert: {slip.allergy_clearance_status}. For emergency call 108."
 
-    # Try generating Edge-TTS or fallback to simulated stream
-    audio_b64 = "UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA="
-    has_edge = False
-    try:
-        import edge_tts
-        has_edge = True
-    except ImportError:
-        pass
-
-    voice = "hi-IN-MadhurNeural" if lang == "hi" else ("te-IN-MohanNeural" if lang == "te" else "en-IN-NeerjaNeural")
-
-    if has_edge:
-        try:
-            async def _gen():
-                comm = edge_tts.Communicate(narrative[:200], voice)
-                b = bytearray()
-                async for chunk in comm.stream():
-                    if chunk["type"] == "audio":
-                        b.extend(chunk["data"])
-                return b
-            raw = await asyncio.wait_for(_gen(), timeout=2.5)
-            if raw:
-                audio_b64 = base64.b64encode(raw).decode("utf-8")
-        except Exception:
-            pass
+    audio_b64, audio_fmt, _, _ = await synthesize_speech_mp3(narrative, lang)
 
     duration = round(max(3.0, len(narrative.split()) * 0.42), 1)
-    wa_msg = urllib.parse.quote(f"🔊 *Spoken Prescription for {slip.patient_name}*\n{narrative}")
+    wa_msg = urllib.parse.quote(f"*Spoken Prescription for {slip.patient_name}*\n{narrative}")
 
     return AudioPrescriptionResponse(
         consultation_id=consultation_id,
         patient_name=slip.patient_name,
         language=lang,
         spoken_narrative=narrative,
-        audio_format="audio/mp3",
+        audio_format=audio_fmt,
         audio_base64=audio_b64,
         duration_seconds=duration,
         whatsapp_audio_card_url=f"https://api.whatsapp.com/send?text={wa_msg}"

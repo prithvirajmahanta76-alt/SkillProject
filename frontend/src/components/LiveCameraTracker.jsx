@@ -106,9 +106,10 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
             } else {
               setDetectedSign(sign);
             }
-            setConfidence(parseFloat(data.confidence || 0.95));
+            const parsedConf = parseFloat(data.confidence || 0.95);
+            setConfidence(parsedConf);
             if (!data.is_ambiguous && data.is_new_token_added && onSignDetected) {
-              onSignDetected(sign);
+              onSignDetected(sign, parsedConf);
             }
           }
         } catch { /* ignore parse errors */ }

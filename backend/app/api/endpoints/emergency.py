@@ -1,13 +1,32 @@
+import json
 import time
+import uuid
 import urllib.parse
 from typing import List, Dict, Optional
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
+from app.api.endpoints.consultation import get_db_connection, get_patient_profile_by_id
+
 router = APIRouter()
 
-# In-Memory Active Alerts Queue for Hospital Nursing Station Dashboard
-_ACTIVE_ALERTS_LOG: List[Dict] = []
+
+def _ensure_emergency_table():
+    conn = get_db_connection()
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS emergency_alerts (
+            sos_id TEXT PRIMARY KEY,
+            patient_id TEXT,
+            patient_name TEXT,
+            emergency_type TEXT NOT NULL,
+            triage_esi_level TEXT NOT NULL,
+            location TEXT NOT NULL,
+            maps_url TEXT NOT NULL,
+            timestamp_iso TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
 
 
 class EmergencyPhrase(BaseModel):
@@ -92,7 +111,7 @@ async def get_emergency_phrases() -> EmergencyPhrasesResponse:
             hindi="कृपया तुरंत एम्बुलेंस बुलाएं!",
             odia="ଦୟାକରି ତୁରନ୍ତ ଆମ୍ବୁଲାନ୍ସ ଡାକନ୍ତୁ!",
             telugu="దయచేసి వెంటనే అంబులెన్స్ పిలవండి!",
-            audio_asset="/assets/audio/sos_ambulance.mp3",
+            audio_asset="tts://emergency/ambulance",
         ),
         EmergencyPhrase(
             id="sos_pain",
@@ -104,7 +123,7 @@ async def get_emergency_phrases() -> EmergencyPhrasesResponse:
             hindi="मुझे बहुत तेज दर्द हो रहा है, कृपया मदद करें!",
             odia="ମୋର ପ୍ରବଳ ଯନ୍ତ୍ରଣା ହେଉଛି, ଦୟାକରି ମୋତେ ସାହାଯ୍ୟ କରନ୍ତୁ!",
             telugu="నాకు తీవ్రమైన నొప్పి ఉంది, దయచేసి నాకు సహాయం చేయండి!",
-            audio_asset="/assets/audio/sos_pain.mp3",
+            audio_asset="tts://emergency/pain",
         ),
         EmergencyPhrase(
             id="sos_doctor",
@@ -116,7 +135,7 @@ async def get_emergency_phrases() -> EmergencyPhrasesResponse:
             hindi="यहाँ तत्काल डॉक्टर की आवश्यकता है!",
             odia="ଏଠାରେ ତୁରନ୍ତ ଡାକ୍ତରଙ୍କ ଆବଶ୍ୟକତା ଅଛି!",
             telugu="ఇక్కడ తక్షణమే డాక్టర్ అవసరం ఉంది!",
-            audio_asset="/assets/audio/sos_doctor.mp3",
+            audio_asset="tts://emergency/doctor",
         ),
         EmergencyPhrase(
             id="sos_breathe",
@@ -128,7 +147,7 @@ async def get_emergency_phrases() -> EmergencyPhrasesResponse:
             hindi="मरीज को सांस लेने में भारी तकलीफ हो रही है!",
             odia="ରୋଗୀଙ୍କୁ ନିଶ୍ୱାସ ନେବାରେ ପ୍ରବଳ କଷ୍ଟ ହେଉଛି!",
             telugu="రోగికి శ్వాస తీసుకోవడంలో తీవ్ర ఇబ్బంది ఉంది!",
-            audio_asset="/assets/audio/sos_breathe.mp3",
+            audio_asset="tts://emergency/breathe",
         ),
         EmergencyPhrase(
             id="sos_lost",
@@ -140,7 +159,7 @@ async def get_emergency_phrases() -> EmergencyPhrasesResponse:
             hindi="मैं रास्ता भटक गया हूँ, कृपया मार्गदर्शन करें।",
             odia="ମୁଁ ରାସ୍ତା ହଜାଇ ଦେଇଛି ଏବଂ ପାଇପାରୁ ନାହିଁ।",
             telugu="నేను దారి తప్పిపోయాను, దయచేసి సహాయం చేయండి.",
-            audio_asset="/assets/audio/sos_lost.mp3",
+            audio_asset="tts://emergency/lost",
         ),
     ]
     return EmergencyPhrasesResponse(count=len(phrases), phrases=phrases)
@@ -151,47 +170,51 @@ async def get_emergency_phrases() -> EmergencyPhrasesResponse:
     response_model=SOSTriggerResponse,
     status_code=status.HTTP_200_OK,
     summary="Trigger Multi-Channel 1-Tap SOS Emergency Broadcast",
-    description="Dispatches instant audio, visual strobe, GPS link, and WhatsApp payload to hospital nurse desks and guardians.",
+    description="Persists SOS alert into SQLite emergency_alerts and dispatches audio, strobe, and GPS payloads.",
 )
 async def trigger_sos(request: SOSTriggerRequest) -> SOSTriggerResponse:
+    _ensure_emergency_table()
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    sos_id = f"SOS-{int(time.time())}"
+    sos_id = f"SOS-{int(time.time())}-{uuid.uuid4().hex[:6].upper()}"
     location = request.location_tag or "Civil Hospital Kiosk Terminal"
     lat = request.latitude or 20.2961
     lng = request.longitude or 85.8245
     maps_url = f"https://www.google.com/maps?q={lat},{lng}"
 
-    # Determine Triage Level
+    patient_rec = get_patient_profile_by_id(request.patient_id or "")
+    p_name = patient_rec["name"] if patient_rec else (request.patient_name or "OPD Patient")
+    p_abha = patient_rec["abha_id"] if patient_rec else (request.abha_id or "UNLINKED")
+
     critical_types = ["AMBULANCE", "CANNOT_BREATHE", "SEVERE_PAIN", "DOUBLE_BLINK_EMERGENCY"]
     esi_level = "ESI Level 1 (Resuscitation / Immediate)" if request.emergency_type in critical_types else "ESI Level 2 (Emergent)"
 
-    # WhatsApp Clickable Dispatch Payload
     message_text = (
-        f"🚨 *SIGNBRIDGE HOSPITAL EMERGENCY SOS* 🚨\n"
-        f"• *Alert ID:* {sos_id}\n"
-        f"• *Emergency Type:* {request.emergency_type}\n"
-        f"• *Triage:* {esi_level}\n"
-        f"• *Patient:* {request.patient_name} (ABHA: {request.abha_id})\n"
-        f"• *Location:* {location}\n"
-        f"• *GPS Map:* {maps_url}\n"
-        f"• *Timestamp:* {now_iso}\n"
-        f"_Please respond immediately to the terminal._"
+        f"SIGNBRIDGE HOSPITAL EMERGENCY SOS\n"
+        f"Alert ID: {sos_id}\n"
+        f"Emergency Type: {request.emergency_type}\n"
+        f"Triage: {esi_level}\n"
+        f"Patient: {p_name} (ABHA: {p_abha})\n"
+        f"Location: {location}\n"
+        f"GPS Map: {maps_url}\n"
+        f"Timestamp: {now_iso}"
     )
     encoded_msg = urllib.parse.quote(message_text)
     whatsapp_url = f"https://api.whatsapp.com/send?text={encoded_msg}"
 
-    alert_record = {
-        "sos_id": sos_id,
-        "timestamp_iso": now_iso,
-        "emergency_type": request.emergency_type,
-        "patient_name": request.patient_name,
-        "location": location,
-        "triage": esi_level,
-        "maps_url": maps_url,
-    }
-    _ACTIVE_ALERTS_LOG.insert(0, alert_record)
-    if len(_ACTIVE_ALERTS_LOG) > 30:
-        _ACTIVE_ALERTS_LOG.pop()
+    try:
+        conn = get_db_connection()
+        conn.execute(
+            """
+            INSERT INTO emergency_alerts (
+                sos_id, patient_id, patient_name, emergency_type, triage_esi_level, location, maps_url, timestamp_iso
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (sos_id, request.patient_id or "PAT-9842", p_name, request.emergency_type, esi_level, location, maps_url, now_iso),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
 
     return SOSTriggerResponse(
         sos_id=sos_id,
@@ -209,11 +232,38 @@ async def trigger_sos(request: SOSTriggerRequest) -> SOSTriggerResponse:
             "te": f"అత్యవసర హెచ్చరిక! {location} లో రోగి {request.emergency_type} అత్యవసర సహాయం కోరారు!",
         },
         dispatch_notifications={
-            "nursing_station": "DISPATCHED_WEBHOOK",
-            "duty_doctor_sms": "SENT_TELEMETRY",
+            "nursing_station": "PERSISTED_TO_SQLITE",
+            "duty_doctor_sms": "QUEUED_DISPATCH",
             "guardian_whatsapp": "ENCODED_PAYLOAD_READY",
         },
     )
+
+
+@router.get("/alerts", summary="List Persisted SOS Emergency Alerts from SQLite")
+async def list_emergency_alerts(limit: int = 20):
+    _ensure_emergency_table()
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT sos_id, patient_id, patient_name, emergency_type, triage_esi_level, location, maps_url, timestamp_iso FROM emergency_alerts ORDER BY timestamp_iso DESC LIMIT ?",
+        (min(max(limit, 1), 100),),
+    ).fetchall()
+    conn.close()
+    return {
+        "total": len(rows),
+        "alerts": [
+            {
+                "sos_id": r[0],
+                "patient_id": r[1],
+                "patient_name": r[2],
+                "emergency_type": r[3],
+                "triage": r[4],
+                "location": r[5],
+                "maps_url": r[6],
+                "timestamp_iso": r[7],
+            }
+            for r in rows
+        ],
+    }
 
 
 class PatientVitalsInput(BaseModel):

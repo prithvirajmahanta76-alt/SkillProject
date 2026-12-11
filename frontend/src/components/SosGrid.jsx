@@ -33,6 +33,7 @@ export default function SosGrid({
   handleTriggerSOS,
   handlePlayAudio,
   isPlayingAudio,
+  selectedLanguage = 'hi-IN',
 }) {
   const [activeDispatchType, setActiveDispatchType] = useState(null);
   const [cancelCountdown, setCancelCountdown] = useState(null);
@@ -148,6 +149,7 @@ export default function SosGrid({
 
   const handleCancelGrace = () => {
     if (cancelTimerRef.current) clearInterval(cancelTimerRef.current);
+    hasAnnouncedRef.current = false;
     setCancelCountdown(null);
     setSosActive(false);
     setSosMessage(null);
@@ -158,6 +160,7 @@ export default function SosGrid({
   const handleManualReset = () => {
     if (cancelTimerRef.current) clearInterval(cancelTimerRef.current);
     if (dispatchTimerRef.current) clearTimeout(dispatchTimerRef.current);
+    hasAnnouncedRef.current = false;
     setCancelCountdown(null);
     setSosActive(false);
     setSosMessage(null);
@@ -186,23 +189,20 @@ export default function SosGrid({
     };
   }, [sosMessage]);
 
-  // Auto-announce audio once when sosMessage arrives
+  // Auto-announce audio once when sosMessage arrives via shared regional TTS engine
   useEffect(() => {
     if (sosMessage && !hasAnnouncedRef.current) {
-      const broadcastText = sosMessage.regional_audio_broadcast?.hi || sosMessage.regional_audio_broadcast?.en;
-      if (broadcastText && typeof window !== 'undefined' && window.speechSynthesis) {
-        try {
-          const utterance = new SpeechSynthesisUtterance(broadcastText);
-          utterance.rate = 1.0;
-          utterance.pitch = 1.1;
-          window.speechSynthesis.speak(utterance);
-          hasAnnouncedRef.current = true;
-        } catch {
-          // Speech synthesis fallback
-        }
+      const langKey = (selectedLanguage || 'en-IN').split('-')[0];
+      const broadcastText =
+        sosMessage.regional_audio_broadcast?.[langKey] ||
+        sosMessage.regional_audio_broadcast?.hi ||
+        sosMessage.regional_audio_broadcast?.en;
+      if (broadcastText && handlePlayAudio) {
+        hasAnnouncedRef.current = true;
+        handlePlayAudio(broadcastText);
       }
     }
-  }, [sosMessage]);
+  }, [sosMessage, selectedLanguage, handlePlayAudio]);
 
   // SVG circular countdown ring params
   const RING_R = 72;

@@ -225,9 +225,10 @@ export default function BlindAssistant({
           >
             <Eye size={24} />
           </div>
+          {/* Header Title */}
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: '800', margin: 0, color: '#1C1917', letterSpacing: '-0.3px' }}>
+              <h2 style={{ fontSize: '20px', fontWeight: '800', margin: 0, color: 'var(--text-primary)', letterSpacing: '-0.3px' }}>
                 Blind & Low-Vision Assistant
               </h2>
               <span
@@ -236,16 +237,16 @@ export default function BlindAssistant({
                   borderRadius: '999px',
                   fontSize: '11px',
                   fontWeight: '800',
-                  background: 'rgba(15, 118, 110, 0.12)',
-                  color: '#0F766E',
+                  background: 'var(--brand-teal-light)',
+                  color: 'var(--brand-teal)',
                   border: '1px solid rgba(15, 118, 110, 0.25)',
                 }}
               >
                 AI EYES
               </span>
             </div>
-            <p style={{ fontSize: '12px', color: '#78716C', margin: '3px 0 0' }}>
-              Acoustic OCR Medicine Ingestion • CDSCO DDI Safety Matrix • Spatial Paces Wayfinder
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '3px 0 0' }}>
+              Acoustic OCR Medicine Ingestion · CDSCO DDI Safety Matrix · Spatial Paces Wayfinder
             </p>
           </div>
         </div>
@@ -563,7 +564,7 @@ export default function BlindAssistant({
             boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
           }}
         >
-          🎯 Object Stability: 99.2% (Locked)
+          OCR Confidence: {visionResult?.confidence ? `${Math.round(visionResult.confidence * 100)}% Verified` : 'Camera Standby'}
         </div>
 
         <div
@@ -590,13 +591,12 @@ export default function BlindAssistant({
         <div
           style={{
             padding: '24px',
-            borderRadius: '20px',
-            background: 'rgba(255, 255, 255, 0.8)',
-            border: '1px solid rgba(217, 180, 130, 0.45)',
+            borderRadius: '16px',
+            background: 'var(--bg-canvas)',
+            border: '1px solid var(--border-hairline)',
             display: 'flex',
             flexDirection: 'column',
             gap: '18px',
-            boxShadow: '0 8px 24px rgba(180, 83, 9, 0.05)',
           }}
         >
           {/* Header & Expiry Radar Badge */}
@@ -679,7 +679,7 @@ export default function BlindAssistant({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', paddingTop: '4px' }}>
               <button
                 type="button"
-                onClick={() => handlePlayAudio(visionResult.spoken_summary)}
+                onClick={() => handlePlayAudio(visionResult.spoken_summary, parseFloat(playbackSpeed) || 1.0)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -728,9 +728,11 @@ export default function BlindAssistant({
           {/* Pill Authenticator & Dosage Schedule Breakdown */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
             <div style={{ padding: '14px 18px', borderRadius: '12px', background: 'rgba(255, 255, 255, 0.75)', border: '1px solid rgba(217, 180, 130, 0.4)' }}>
-              <div style={{ fontSize: '11px', color: '#78716C', fontWeight: '800' }}>💊 Pill Appearance Authenticator:</div>
+              <div style={{ fontSize: '11px', color: '#78716C', fontWeight: '800' }}>Active Salts / Composition:</div>
               <div style={{ fontSize: '14px', fontWeight: '800', color: '#1C1917', marginTop: '4px' }}>
-                White Round Tablet • Scored Line
+                {Array.isArray(visionResult.active_ingredients) && visionResult.active_ingredients.length > 0
+                  ? visionResult.active_ingredients.join(', ')
+                  : visionResult.medicine_name}
               </div>
             </div>
 
@@ -749,10 +751,12 @@ export default function BlindAssistant({
             </div>
           </div>
 
-          {/* SMS Dispatcher Button for Blind Attendants */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button
-              type="button"
+          {/* Real WhatsApp / Attendant Share Payload */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+            <a
+              href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`SignBridge Medication Alert: ${visionResult.medicine_name} (${visionResult.strength || ''}) — ${visionResult.dosage_instructions || visionResult.spoken_summary}`)}`}
+              target="_blank"
+              rel="noreferrer"
               onClick={handleSendSms}
               style={{
                 display: 'flex',
@@ -765,13 +769,13 @@ export default function BlindAssistant({
                 border: `1px solid ${smsSent ? 'rgba(21, 128, 61, 0.4)' : 'rgba(15, 118, 110, 0.4)'}`,
                 fontSize: '13px',
                 fontWeight: '800',
-                cursor: 'pointer',
+                textDecoration: 'none',
                 transition: 'all 0.2s',
               }}
             >
               <Smartphone size={15} />
-              {smsSent ? '✅ Dosage Sent to Registered Mobile via SMS' : '📲 Send Spoken Dosage to Mobile Phone (SMS)'}
-            </button>
+              {smsSent ? 'Dosage Card Opened in WhatsApp' : 'Share Spoken Dosage via WhatsApp'}
+            </a>
           </div>
         </div>
       )}
@@ -881,13 +885,12 @@ export default function BlindAssistant({
         <div
           style={{
             padding: '24px',
-            borderRadius: '20px',
-            background: 'rgba(255, 255, 255, 0.8)',
-            border: '1px solid rgba(217, 180, 130, 0.45)',
+            borderRadius: '16px',
+            background: 'var(--bg-canvas)',
+            border: '1px solid var(--border-hairline)',
             display: 'flex',
             flexDirection: 'column',
             gap: '18px',
-            boxShadow: '0 8px 24px rgba(180, 83, 9, 0.05)',
           }}
         >
           {/* Facility Destination Selectors */}
@@ -967,7 +970,7 @@ export default function BlindAssistant({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', paddingTop: '4px' }}>
               <button
                 type="button"
-                onClick={() => handlePlayAudio(currentCorridor.spoken)}
+                onClick={() => handlePlayAudio(currentCorridor.spoken, parseFloat(playbackSpeed) || 1.0)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',

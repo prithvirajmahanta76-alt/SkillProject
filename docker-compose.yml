@@ -15,6 +15,7 @@ services:
     environment:
       - PORT=8000
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - JWT_SECRET=${JWT_SECRET:-}
       - ALLOWED_ORIGINS=http://localhost,http://127.0.0.1,http://localhost:80
       - DATABASE_URL=sqlite:////app/data/signbridge.db
     volumes:

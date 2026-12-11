@@ -59,6 +59,7 @@ export default function App() {
 
   // Kiosk / Deaf Hub States
   const [currentSign, setCurrentSign] = useState('PAIN');
+  const [currentConfidence, setCurrentConfidence] = useState(0.95);
   const [accumulatedTokens, setAccumulatedTokens] = useState(['I', 'PAIN', 'STOMACH']);
   const [synthesizedText, setSynthesizedText] = useState('Doctor, I am experiencing severe stomach pain.');
   const [translatedResult, setTranslatedResult] = useState('डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।');
@@ -79,10 +80,11 @@ export default function App() {
   const [apiResponseJson, setApiResponseJson] = useState(null);
   const [apiLoading, setApiLoading] = useState(false);
 
-  // Audio Playback State
+  // Audio Playback State + Phonetic Bridge
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [phoneticText, setPhoneticText] = useState('Doctor sahab, mere pet mein bahut tez dard ho raha hai.');
 
-  const handlePlayAudio = async (textToPlay) => {
+  const handlePlayAudio = async (textToPlay, rate = 1.0) => {
     if (!textToPlay) return;
     if (isPlayingAudio) {
       stopAudioPlayback();
@@ -91,7 +93,10 @@ export default function App() {
     }
     setIsPlayingAudio(true);
     try {
-      await speakTextAloud(textToPlay, selectedLanguage);
+      await speakTextAloud(textToPlay, selectedLanguage, {
+        rate,
+        phoneticText: textToPlay === translatedResult ? phoneticText : null,
+      });
     } finally {
       setIsPlayingAudio(false);
     }
@@ -304,10 +309,15 @@ export default function App() {
   const [coughResult, setCoughResult] = useState(null);
   const [isAnalyzingCough, setIsAnalyzingCough] = useState(false);
 
-  const handleAnalyzeCough = async (preset = 'WHEEZE_ASTHMA') => {
+  const handleAnalyzeCough = async (presetOrPayload = 'WHEEZE_ASTHMA') => {
     setIsAnalyzingCough(true);
     try {
-      const res = await api.analyzeCough(preset, null, activePatient.id);
+      const isObj = presetOrPayload && typeof presetOrPayload === 'object';
+      const preset = isObj ? (presetOrPayload.simulationPreset || 'WHEEZE_ASTHMA') : presetOrPayload;
+      const audioB64 = isObj ? (presetOrPayload.audioBase64 || null) : null;
+      const centroidHz = isObj ? (presetOrPayload.measuredSpectralCentroidHz ?? null) : null;
+      const zcrVal = isObj ? (presetOrPayload.measuredZcr ?? null) : null;
+      const res = await api.analyzeCough(preset, audioB64, activePatient.id, centroidHz, zcrVal);
       setCoughResult(res);
     } catch {
       setCoughResult({
@@ -370,6 +380,9 @@ export default function App() {
       const result = await api.synthesizeSentence(tokensToUse, langShort, 'emergency_room', activePatient.id);
       setSynthesizedText(result.natural_sentence);
       setTranslatedResult(result.translated_text);
+      if (result.phonetic_pronunciation) {
+        setPhoneticText(result.phonetic_pronunciation);
+      }
     } catch {
       // Fallback local simulation if backend not yet running
       const map = {
@@ -407,15 +420,15 @@ export default function App() {
   const handleTriggerSOS = async (type = 'SEVERE_PAIN') => {
     setSosActive(true);
     try {
-      const result = await api.triggerSOS(type, 'Ward 3, Bed 14', selectedLanguage);
+      const result = await api.triggerSOS(type, 'Ward 3, Bed 14', selectedLanguage, activePatient);
       setSosMessage(result);
     } catch {
       setSosMessage({
         emergency_type: type,
-        status: 'DISPATCHED (SIMULATED)',
+        status: 'DISPATCHED (LOCAL FALLBACK)',
         strobe_visual_alert: true,
         regional_audio_broadcast: {
-          en: `Emergency alert! Patient in Ward 3 reports ${type}!`,
+          en: `Emergency alert! Patient ${activePatient.name} in Ward 3 reports ${type}!`,
           hi: `आपातकालीन चेतावनी! वार्ड 3 के मरीज ने सहायता माँगी है!`,
           or: `ଜରୁରୀକାଳୀନ ସତର୍କତା! ୱାର୍ଡ 3 ରୋଗୀ ସାହାଯ୍ୟ ମାଗିଛନ୍ତି!`,
           te: `అత్యవసర హెచ్చరిక! వార్డ్ 3 రోగి అత్యవసర సహాయం కోరారు!`,
@@ -435,9 +448,14 @@ export default function App() {
       const result = await api.scanMedicine(payloadImage, selectedLanguage.split('-')[0], activePatient.id);
       setVisionResult(result);
 
-      // Automatic Drug-Drug Interaction check against active regimen
+      // Automatic Drug-Drug Interaction check conditioned on active patient chronic history
+      const activeRegimen = [];
+      const chronics = (activePatient.chronic_conditions || []).join(' ').toLowerCase();
+      if (chronics.includes('hypertension')) activeRegimen.push('Amlodipine 5mg', 'Telmisartan 40mg');
+      if (chronics.includes('diabetes')) activeRegimen.push('Metformin 500mg');
+      if (chronics.includes('asthma')) activeRegimen.push('Salbutamol Inhaler');
       try {
-        const ddi = await api.checkDDI([result.medicine_name || 'Ibuprofen 400mg'], ['Amlodipine 5mg'], activePatient.id);
+        const ddi = await api.checkDDI([result.medicine_name || 'Paracetamol'], activeRegimen, activePatient.id);
         setDdiResult(ddi);
       } catch (ddiErr) {
         console.warn('DDI check fallback:', ddiErr);
@@ -821,6 +839,8 @@ export default function App() {
             <HospitalKiosk
               currentSign={currentSign}
               setCurrentSign={setCurrentSign}
+              currentConfidence={currentConfidence}
+              setCurrentConfidence={setCurrentConfidence}
               accumulatedTokens={accumulatedTokens}
               setAccumulatedTokens={setAccumulatedTokens}
               synthesizedText={synthesizedText}
@@ -840,12 +860,15 @@ export default function App() {
               handleAnalyzeCough={handleAnalyzeCough}
               handleSaveConsultationAndOpenSlip={handleSaveConsultationAndOpenSlip}
               isSavingConsult={isSavingConsult}
+              selectedLanguage={selectedLanguage}
             />
           )}
 
           {/* WING 2: AMBIENT CLINICAL SCRIBE & FRAUD FIREWALL (SILENT AUDIT) */}
           {activeTab === 'scribe' && (
             <AmbientScribe
+              activePatient={activePatient}
+              currentConsultId={currentConsultId}
               isPlayingAudio={isPlayingAudio}
               handlePlayAudio={handlePlayAudio}
             />
@@ -853,17 +876,17 @@ export default function App() {
 
           {/* WING 3: PHYSICAL THERAPY & STROKE REHAB DIGITAL TWIN (NEUROGAIT) */}
           {activeTab === 'rehab' && (
-            <RehabDigitalTwin handlePlayAudio={handlePlayAudio} />
+            <RehabDigitalTwin activePatient={activePatient} handlePlayAudio={handlePlayAudio} />
           )}
 
           {/* WING 4: MEDICO-LEGAL, AYUSHMAN & DISABILITY RIGHTS DESK (JAN NYAYA) */}
           {activeTab === 'civic' && (
-            <CivicLegalDesk />
+            <CivicLegalDesk activePatient={activePatient} />
           )}
 
           {/* WING 5: TACTICAL DISASTER & OFFLINE MESH TRIAGE (DISASTER MESH) */}
           {activeTab === 'disaster' && (
-            <TacticalMeshTriage />
+            <TacticalMeshTriage activePatient={activePatient} />
           )}
 
           {/* TAB 2: DEAF & MUTE HUB (PHASE 2) */}
@@ -914,6 +937,7 @@ export default function App() {
               handleTriggerSOS={handleTriggerSOS}
               handlePlayAudio={handlePlayAudio}
               isPlayingAudio={isPlayingAudio}
+              selectedLanguage={selectedLanguage}
             />
           )}
 
@@ -924,7 +948,7 @@ export default function App() {
               loadingImpact={loadingImpact}
               fetchImpactReport={fetchImpactReport}
               setShowAbhaModal={setShowAbhaModal}
-              setShowOpdModal={setShowOpdModal}
+              setShowOpdModal={handleOpenCurrentOpdSlip}
               currentConsultId={currentConsultId}
               setCurrentConsultId={setCurrentConsultId}
             />

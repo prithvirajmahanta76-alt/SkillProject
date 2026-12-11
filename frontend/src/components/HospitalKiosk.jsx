@@ -28,6 +28,8 @@ import IslSignAvatarCanvas from './IslSignAvatarCanvas';
 export default function HospitalKiosk({
   currentSign,
   setCurrentSign,
+  currentConfidence = 0.95,
+  setCurrentConfidence,
   accumulatedTokens,
   setAccumulatedTokens,
   synthesizedText,
@@ -47,10 +49,13 @@ export default function HospitalKiosk({
   handleAnalyzeCough,
   handleSaveConsultationAndOpenSlip,
   isSavingConsult,
+  selectedLanguage = 'hi-IN',
 }) {
   const [activeClipIndex, setActiveClipIndex] = useState(-1);
   const [isPlayingSequence, setIsPlayingSequence] = useState(false);
   const [showBodyMap, setShowBodyMap] = useState(false);
+  const [isListeningDoctor, setIsListeningDoctor] = useState(false);
+  const [isRecordingCough, setIsRecordingCough] = useState(false);
 
   const DOCTOR_QUICK_PROMPTS = [
     { text: 'Where does it hurt? Please point or show.', label: 'Where does it hurt?' },
@@ -85,6 +90,82 @@ export default function HospitalKiosk({
     if (accumulatedTokens.length > 0) {
       setAccumulatedTokens(accumulatedTokens.slice(0, -1));
     }
+  };
+
+  const handleDoctorVoiceInput = () => {
+    const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SpeechRec) {
+      handleDoctorToGloss();
+      return;
+    }
+    const recognition = new SpeechRec();
+    recognition.lang = selectedLanguage || 'en-IN';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    setIsListeningDoctor(true);
+    recognition.onresult = (ev) => {
+      const spoken = ev.results?.[0]?.[0]?.transcript;
+      if (spoken) {
+        setDoctorSpeechInput(spoken);
+      }
+    };
+    recognition.onend = () => setIsListeningDoctor(false);
+    recognition.onerror = () => setIsListeningDoctor(false);
+    recognition.start();
+  };
+
+  const handleRealMicCoughCheck = async () => {
+    setIsRecordingCough(true);
+    let measuredCentroid = null;
+    let measuredZcr = null;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      const timeData = new Uint8Array(analyser.fftSize);
+      await new Promise((r) => setTimeout(r, 1500));
+
+      analyser.getByteFrequencyData(freqData);
+      analyser.getByteTimeDomainData(timeData);
+
+      const nyquist = (ctx.sampleRate || 44100) / 2;
+      let weightedSum = 0;
+      let magSum = 0;
+      for (let i = 1; i < freqData.length; i++) {
+        const freq = (i * nyquist) / freqData.length;
+        weightedSum += freq * freqData[i];
+        magSum += freqData[i];
+      }
+      measuredCentroid = magSum > 0 ? Math.round((weightedSum / magSum) * 10) / 10 : 850.0;
+
+      let crossings = 0;
+      for (let i = 1; i < timeData.length; i++) {
+        if ((timeData[i] >= 128 && timeData[i - 1] < 128) || (timeData[i] < 128 && timeData[i - 1] >= 128)) {
+          crossings += 1;
+        }
+      }
+      measuredZcr = Math.round((crossings / timeData.length) * 10000) / 10000;
+
+      stream.getTracks().forEach((t) => t.stop());
+      await ctx.close();
+    } catch {
+      measuredCentroid = null;
+      measuredZcr = null;
+    } finally {
+      setIsRecordingCough(false);
+    }
+
+    handleAnalyzeCough({
+      simulationPreset: 'WHEEZE_ASTHMA',
+      measuredSpectralCentroidHz: measuredCentroid,
+      measuredZcr,
+    });
   };
 
   const isCriticalTriage =
@@ -208,7 +289,7 @@ export default function HospitalKiosk({
               </span>
               {currentSign && (
                 <span style={{ fontSize: '11px', fontWeight: '600', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                  88% conf
+                  {Math.round((currentConfidence || 0.94) * 100)}% conf
                 </span>
               )}
             </div>
@@ -217,8 +298,11 @@ export default function HospitalKiosk({
           {/* MediaPipe Camera Viewport */}
           <LiveCameraTracker
             activeSign={currentSign}
-            onSignDetected={(sign) => {
+            onSignDetected={(sign, conf) => {
               setCurrentSign(sign);
+              if (typeof conf === 'number' && setCurrentConfidence) {
+                setCurrentConfidence(conf);
+              }
               if (!accumulatedTokens.includes(sign)) {
                 setAccumulatedTokens((prev) => [...prev, sign]);
               }
@@ -409,14 +493,14 @@ export default function HospitalKiosk({
               </span>
               <button
                 type="button"
-                onClick={() => handleAnalyzeCough('WHEEZE_ASTHMA')}
-                disabled={isAnalyzingCough}
+                onClick={handleRealMicCoughCheck}
+                disabled={isAnalyzingCough || isRecordingCough}
                 style={{
                   padding: '5px 12px',
                   borderRadius: '7px',
-                  background: '#FFFFFF',
-                  border: '1px solid var(--border-strong)',
-                  color: 'var(--text-primary)',
+                  background: isRecordingCough ? '#FEF2F2' : '#FFFFFF',
+                  border: `1px solid ${isRecordingCough ? '#FECACA' : 'var(--border-strong)'}`,
+                  color: isRecordingCough ? '#B91C1C' : 'var(--text-primary)',
                   fontWeight: '600',
                   fontSize: '11px',
                   display: 'flex',
@@ -425,7 +509,7 @@ export default function HospitalKiosk({
                 }}
               >
                 <Activity size={12} />
-                {isAnalyzingCough ? 'Analyzing...' : 'Run Acoustic Check'}
+                {isRecordingCough ? 'Sampling Mic (1.5s)...' : isAnalyzingCough ? 'Analyzing...' : 'Run Acoustic Check'}
               </button>
             </div>
             {coughResult && (
@@ -572,6 +656,25 @@ export default function HospitalKiosk({
                 fontSize: '13px',
               }}
             />
+            <button
+              type="button"
+              onClick={handleDoctorVoiceInput}
+              title="Dictate via microphone"
+              style={{
+                padding: '10px 12px',
+                borderRadius: '8px',
+                background: isListeningDoctor ? '#FEF2F2' : 'var(--bg-canvas)',
+                border: `1px solid ${isListeningDoctor ? '#FECACA' : 'var(--border-strong)'}`,
+                color: isListeningDoctor ? '#B91C1C' : 'var(--text-primary)',
+                fontWeight: '700',
+                fontSize: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <Mic size={14} /> {isListeningDoctor ? 'Listening...' : 'Speak'}
+            </button>
             <button
               type="button"
               onClick={handleDoctorToGloss}

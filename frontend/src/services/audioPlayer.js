@@ -3,16 +3,16 @@ import api from './api';
 let currentAudioInstance = null;
 
 /**
- * Plays an audio stream from a Base64 encoded string.
+ * Plays an audio stream from a Base64 encoded string at configurable speed.
  * @param {string} base64Data - Raw or data-URI base64 audio
  * @param {string} mimeType - e.g. 'audio/mp3'
+ * @param {number} rate - Playback speed multiplier (e.g. 0.8, 1.0, 1.2)
  * @returns {Promise<boolean>}
  */
-export const playBase64Audio = async (base64Data, mimeType = 'audio/mp3') => {
+export const playBase64Audio = async (base64Data, mimeType = 'audio/mp3', rate = 1.0) => {
   if (!base64Data) return false;
 
   try {
-    // Stop any existing audio currently playing
     if (currentAudioInstance) {
       currentAudioInstance.pause();
       currentAudioInstance.currentTime = 0;
@@ -23,6 +23,7 @@ export const playBase64Audio = async (base64Data, mimeType = 'audio/mp3') => {
       : `data:${mimeType};base64,${base64Data}`;
 
     const audio = new Audio(cleanBase64);
+    audio.playbackRate = Math.min(2.0, Math.max(0.5, Number(rate) || 1.0));
     currentAudioInstance = audio;
 
     await audio.play();
@@ -43,35 +44,50 @@ export const playBase64Audio = async (base64Data, mimeType = 'audio/mp3') => {
 };
 
 /**
- * Requests Edge-TTS from backend and plays the neural audio through device speakers.
- * @param {string} text - The clinical text to synthesize
- * @param {string} language - Regional Indian language code ('hi-IN', 'te-IN', 'or-IN', 'en-IN')
+ * Requests live MP3 TTS from backend and plays through speakers (with playback speed control),
+ * falling back cleanly to browser Web Speech API when offline.
+ * @param {string} text - Clinical text to synthesize
+ * @param {string} language - Regional language code ('hi-IN', 'te-IN', 'or-IN', 'en-IN')
+ * @param {{ rate?: number, phoneticText?: string|null }} options
  * @returns {Promise<{ success: boolean, voiceUsed: string }>}
  */
-export const speakTextAloud = async (text, language = 'hi-IN') => {
+export const speakTextAloud = async (text, language = 'hi-IN', options = {}) => {
   if (!text || text.trim() === '') return { success: false, voiceUsed: null };
+  const rate = Math.min(2.0, Math.max(0.5, Number(options?.rate) || 1.0));
+  const phoneticText = options?.phoneticText || null;
 
   try {
-    const res = await api.synthesizeTTS(text, language);
-    if (res && res.audio_base64 && res.is_live_audio !== false && res.voice_used !== 'browser_speech_synthesis_recommended') {
-      await playBase64Audio(res.audio_base64, res.audio_format || 'audio/mp3');
-      return { success: true, voiceUsed: res.voice_used };
+    const res = await api.synthesizeTTS(text, language, rate, phoneticText);
+    if (
+      res &&
+      res.audio_base64 &&
+      res.is_live_audio === true &&
+      res.voice_used !== 'browser_speech_synthesis_recommended'
+    ) {
+      const played = await playBase64Audio(res.audio_base64, res.audio_format || 'audio/mp3', rate);
+      if (played) {
+        return { success: true, voiceUsed: res.voice_used };
+      }
     }
   } catch (err) {
     console.warn('Backend TTS offline or fallback:', err.message);
   }
 
-  // Browser Web Speech API fallback when Edge-TTS is offline or returns silent placeholder
+  // Browser Web Speech API fallback (uses phoneticText if speaking Odia/Hindi on English OS voices)
   try {
-    if ('speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = language;
       const voices = window.speechSynthesis.getVoices();
       const langPrefix = language.split('-')[0].toLowerCase();
       const matchedVoice =
         voices.find((v) => v.lang.toLowerCase() === language.toLowerCase()) ||
         voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix));
+
+      // If browser has no voice for non-English script, speak phonetic pronunciation on local voice
+      const speakableText = !matchedVoice && phoneticText && langPrefix !== 'en' ? phoneticText : text;
+      const utterance = new SpeechSynthesisUtterance(speakableText);
+      utterance.lang = matchedVoice ? matchedVoice.lang : language;
+      utterance.rate = rate;
       if (matchedVoice) {
         utterance.voice = matchedVoice;
       }
@@ -95,7 +111,7 @@ export const stopAudioPlayback = () => {
     currentAudioInstance.currentTime = 0;
     currentAudioInstance = null;
   }
-  if ('speechSynthesis' in window) {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
 };
@@ -105,4 +121,3 @@ export default {
   speakTextAloud,
   stopAudioPlayback,
 };
-

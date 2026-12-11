@@ -76,7 +76,10 @@ const INITIAL_PAST_GRIEVANCES = [
   },
 ];
 
-export default function CivicLegalDesk() {
+export default function CivicLegalDesk({ activePatient = null }) {
+  const activePatientId = activePatient?.id || 'PAT-9842';
+  const activePatientName = activePatient?.name || 'Rahul Sahoo';
+  const activePatientAbha = activePatient?.abha_id || '91-4829-1039-4820';
   const [selectedTemplate, setSelectedTemplate] = useState(GRIEVANCE_TEMPLATES[0]);
   const [inputText, setInputText] = useState(GRIEVANCE_TEMPLATES[0].presetText);
   const [analyzing, setAnalyzing] = useState(false);
@@ -87,14 +90,14 @@ export default function CivicLegalDesk() {
 
   const loadPastGrievances = useCallback(async () => {
     try {
-      const res = await api.getGrievances('PAT-9842');
+      const res = await api.getGrievances(activePatientId);
       if (Array.isArray(res) && res.length > 0) {
         setPastGrievances(res);
       }
     } catch {
       // Fallback
     }
-  }, []);
+  }, [activePatientId]);
 
   const handleAnalyze = useCallback(async () => {
     setAnalyzing(true);
@@ -103,7 +106,7 @@ export default function CivicLegalDesk() {
         inputText,
         'hi',
         'District Civil Hospital',
-        'PAT-9842'
+        activePatientId
       );
       setAnalysisResult(res);
     } catch (err) {
@@ -111,23 +114,23 @@ export default function CivicLegalDesk() {
     } finally {
       setAnalyzing(false);
     }
-  }, [inputText]);
+  }, [inputText, activePatientId]);
 
   useEffect(() => {
     let active = true;
-    api.getGrievances('PAT-9842')
+    api.getGrievances(activePatientId)
       .then((res) => { if (active && Array.isArray(res) && res.length > 0) setPastGrievances(res); })
       .catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [activePatientId]);
 
   const handleGenerateNotice = async () => {
     setGeneratingNotice(true);
     try {
       const res = await api.generateLegalNotice({
-        patient_id: 'PAT-9842',
-        patient_name: 'Rahul Sahoo',
-        abha_id: '91-4829-1039-4820',
+        patient_id: activePatientId,
+        patient_name: activePatientName,
+        abha_id: activePatientAbha,
         hospital_name: 'District Civil Hospital, Medical Superintendant Office',
         incident_date: '2026-11-20',
         disputed_amount: selectedTemplate.amount,

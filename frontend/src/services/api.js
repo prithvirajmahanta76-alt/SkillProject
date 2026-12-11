@@ -140,10 +140,12 @@ export const api = {
   },
 
   // 5. Regional Speech & Sign Sequencer
-  synthesizeTTS: async (text, language = 'hi-IN') => {
+  synthesizeTTS: async (text, language = 'hi-IN', speechRate = 1.0, phoneticText = null) => {
     const response = await client.post('/speech/tts', {
       text,
       language,
+      speech_rate: speechRate,
+      phonetic_text: phoneticText,
     });
     return response.data;
   },
@@ -170,12 +172,20 @@ export const api = {
     return response.data;
   },
 
-  triggerSOS: async (emergencyType, locationTag = 'Ward 3, Bed 14', preferredLanguage = 'hi-IN') => {
+  triggerSOS: async (emergencyType, locationTag = 'Ward 3, Bed 14', preferredLanguage = 'hi-IN', patient = null) => {
     const response = await client.post('/emergency/trigger-sos', {
       emergency_type: emergencyType,
       location_tag: locationTag,
       preferred_language: preferredLanguage,
+      patient_id: patient?.id || 'PAT-9842',
+      patient_name: patient?.name || 'Rahul Sahoo',
+      abha_id: patient?.abha_id || '91-4829-1039-4820',
     });
+    return response.data;
+  },
+
+  getEmergencyAlerts: async () => {
+    const response = await client.get('/emergency/alerts');
     return response.data;
   },
 
@@ -201,11 +211,19 @@ export const api = {
   },
 
   // 9. Acoustic Respiratory & Cough Biomarker AI
-  analyzeCough: async (simulationPreset = 'WHEEZE_ASTHMA', audioBase64 = null, patientId = 'PAT-9842') => {
+  analyzeCough: async (
+    simulationPreset = 'WHEEZE_ASTHMA',
+    audioBase64 = null,
+    patientId = 'PAT-9842',
+    measuredCentroidHz = null,
+    measuredZcr = null
+  ) => {
     const response = await client.post('/speech/analyze-cough', {
       simulation_preset: simulationPreset,
       audio_base64: audioBase64,
       patient_id: patientId,
+      measured_spectral_centroid_hz: measuredCentroidHz,
+      measured_zcr: measuredZcr,
     });
     return response.data;
   },
