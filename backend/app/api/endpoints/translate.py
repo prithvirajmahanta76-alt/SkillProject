@@ -478,14 +478,16 @@ async def synthesize_sentence(request: SynthesizeRequest) -> SynthesizeResponse:
         },
     }
 
-    # --- 3-layer lookup ---
+    # --- 3-layer lookup + semantic-slot composer ---
     token_set = frozenset(t.upper() for t in request.tokens)
     target_lang = request.target_language.split("-")[0]
+    core_tokens = token_set - {"I", "PLEASE", "THANK_YOU"}
 
     # Layer 1: exact frozenset match
     matched_template = CLINICAL_GRAMMAR_TEMPLATES.get(token_set)
+    matched_key_set = token_set if matched_template else None
 
-    # Layer 2: largest-subset partial match
+    # Layer 2: subset match only if it covers all core clinical tokens
     if not matched_template:
         best_overlap = 0
         for key_set, tmpl in CLINICAL_GRAMMAR_TEMPLATES.items():
@@ -493,29 +495,134 @@ async def synthesize_sentence(request: SynthesizeRequest) -> SynthesizeResponse:
             if overlap > best_overlap and key_set.issubset(token_set):
                 best_overlap = overlap
                 matched_template = tmpl
+                matched_key_set = key_set
 
-    if matched_template:
+    has_uncovered_core = bool(matched_key_set is not None and (core_tokens - matched_key_set))
+
+    if matched_template and not has_uncovered_core:
         lang_data = matched_template.get(target_lang, matched_template["en"])
         natural_eng = matched_template["en"]["sentence"]
         translated = lang_data["sentence"]
         phonetic = lang_data.get("phonetic")
     else:
-        # Layer 3: Dynamic fallback — build from vocabulary multilingual fields
+        # Layer 2.5: Semantic-slot composer for novel multi-symptom / request combinations
+        SLOT_PHRASES: Dict[str, Dict[str, str]] = {
+            "FEVER": {"en": "fever", "hi": "बुखार", "or": "ଜ୍ୱର", "te": "జ్వరం"},
+            "PAIN": {"en": "pain", "hi": "दर्द", "or": "ଯନ୍ତ୍ରଣା", "te": "నొప్పి"},
+            "HEAD": {"en": "headache", "hi": "सिरदर्द", "or": "ମୁଣ୍ଡବିନ୍ଧା", "te": "తలనొప్పి"},
+            "HEADACHE": {"en": "headache", "hi": "सिरदर्द", "or": "ମୁଣ୍ଡବିନ୍ଧା", "te": "తలనొప్పి"},
+            "STOMACH": {"en": "stomach pain", "hi": "पेट दर्द", "or": "ପେଟ ଯନ୍ତ୍ରଣା", "te": "కడుపు నొప్పి"},
+            "CHEST": {"en": "chest discomfort", "hi": "सीने में तकलीफ़", "or": "ଛାତିରେ କଷ୍ଟ", "te": "ఛాతీ నొప్పి"},
+            "BREATHE": {"en": "breathing difficulty", "hi": "साँस लेने में तकलीफ़", "or": "ନିଶ୍ୱାସ ନେବାରେ କଷ୍ଟ", "te": "శ్వాస తీసుకోవడంలో ఇబ్బంది"},
+            "VOMIT": {"en": "vomiting", "hi": "उल्टी", "or": "ବାନ୍ତି", "te": "వాంతులు"},
+            "NAUSEA": {"en": "nausea", "hi": "जी मिचलाना", "or": "ବାନ୍ତି ଲାଗିବା", "te": "వికారం"},
+            "DIZZY": {"en": "dizziness", "hi": "चक्कर आना", "or": "ମୁଣ୍ଡ ବୁଲାଇବା", "te": "కళ్ళు తిరగడం"},
+            "COUGH": {"en": "cough", "hi": "खांसी", "or": "କାଶ", "te": "దగ్గు"},
+            "COLD": {"en": "cold symptoms", "hi": "ज़ुकाम", "or": "ଥଣ୍ଡା", "te": "జలుబు"},
+            "BLOOD": {"en": "bleeding", "hi": "खून बहना", "or": "ରକ୍ତସ୍ରାବ", "te": "రక్తస్రావం"},
+            "WATER": {"en": "drinking water", "hi": "पीने का पानी", "or": "ପିଇବା ପାଣି", "te": "తాగడానికి నీరు"},
+            "FOOD": {"en": "food", "hi": "खाना", "or": "ଖାଦ୍ୟ", "te": "ఆహారం"},
+            "MEDICINE": {"en": "medication", "hi": "दवा", "or": "ଔଷଧ", "te": "మందు"},
+            "DOCTOR": {"en": "a doctor", "hi": "डॉक्टर", "or": "ଡାକ୍ତର", "te": "వైద్యుడు"},
+            "HELP": {"en": "urgent help", "hi": "तुरंत मदद", "or": "ତୁରନ୍ତ ସାହାଯ୍ୟ", "te": "తక్షణ సహాయం"},
+            "EMERGENCY": {"en": "emergency care", "hi": "आपातकालीन सहायता", "or": "ଜରୁରୀ ଚିକିତ୍ସା", "te": "అత్యవసర సహాయం"},
+            "INJECTION": {"en": "an injection", "hi": "इंजेक्शन", "or": "ଇଞ୍ଜେକ୍ସନ", "te": "ఇంజెక్షన్"},
+            "WHEELCHAIR": {"en": "a wheelchair", "hi": "व्हीलचेयर", "or": "ହୁଇଲ୍‌ଚେୟାର", "te": "వీల్‌చైర్"},
+            "FAMILY": {"en": "family member", "hi": "परिवार के सदस्य", "or": "ପରିବାର ସଦସ୍ୟ", "te": "కుటుంబ సభ్యుడు"},
+            "WAIT": {"en": "a short wait", "hi": "प्रतीक्षा", "or": "ଅପେକ୍ଷା", "te": "వేచి ఉండటం"},
+        }
+
+        ordered_core = []
+        seen = set()
+        raw_upper = [t.upper() for t in request.tokens if t.upper() not in {"I", "PLEASE", "THANK_YOU"}]
+        # Collapse adjacent HEAD + PAIN into HEADACHE, STOMACH + PAIN into STOMACH, CHEST + PAIN into CHEST
+        i = 0
+        while i < len(raw_upper):
+            cur = raw_upper[i]
+            nxt = raw_upper[i + 1] if i + 1 < len(raw_upper) else None
+            if cur in {"HEAD", "STOMACH", "CHEST"} and nxt == "PAIN":
+                merged = "HEADACHE" if cur == "HEAD" else cur
+                if merged not in seen:
+                    ordered_core.append(merged)
+                    seen.add(merged)
+                i += 2
+                continue
+            if cur not in seen:
+                ordered_core.append(cur)
+                seen.add(cur)
+            i += 1
+
+        req_set = {"WATER", "FOOD", "MEDICINE", "DOCTOR", "HELP", "EMERGENCY", "INJECTION", "WHEELCHAIR", "FAMILY"}
+        symptoms = [t for t in ordered_core if t not in req_set]
+        requests_list = [t for t in ordered_core if t in req_set]
+        has_please = "PLEASE" in token_set
+
         from app.ml.vocabulary import ISL_25_VOCABULARY
         vocab_map = {v["gloss"]: v for v in ISL_25_VOCABULARY}
         lang_key_map = {"hi": "hindi", "or": "odia", "te": "telugu"}
         lang_field = lang_key_map.get(target_lang)
-        translated_words = []
-        for token in request.tokens:
-            tok_up = token.upper()
-            if tok_up in vocab_map and lang_field:
-                translated_words.append(vocab_map[tok_up][lang_field])
-            else:
-                translated_words.append(token)
 
-        symptom_tokens = [t.lower() for t in request.tokens if t.upper() not in {"I", "PLEASE", "THANK_YOU"}]
-        natural_eng = f"Patient needs assistance: {', '.join(symptom_tokens)}." if symptom_tokens else "Patient requires medical attention."
-        translated = " ".join(translated_words) if lang_field else natural_eng
+        def _phrase(tok: str, lang: str) -> str:
+            if tok in SLOT_PHRASES:
+                return SLOT_PHRASES[tok].get(lang, SLOT_PHRASES[tok]["en"])
+            if lang != "en" and tok in vocab_map and lang_field:
+                return vocab_map[tok][lang_field]
+            return tok.lower()
+
+        def _join(items: List[str], lang: str) -> str:
+            if not items:
+                return ""
+            if len(items) == 1:
+                return items[0]
+            conj = {"en": " and ", "hi": " और ", "or": " ଏବଂ ", "te": " మరియు "}.get(lang, " and ")
+            return ", ".join(items[:-1]) + conj + items[-1]
+
+        def _build_lang(lang: str) -> str:
+            sym_str = _join([_phrase(t, lang) for t in symptoms], lang)
+            req_str = _join([_phrase(t, lang) for t in requests_list], lang)
+            polite = {
+                "en": " Please assist." if has_please else "",
+                "hi": " कृपया सहायता करें।" if has_please else "",
+                "or": " ଦୟାକରି ସାହାଯ୍ୟ କରନ୍ତୁ।" if has_please else "",
+                "te": " దయచేసి సహాయం చేయండి." if has_please else "",
+            }.get(lang, "")
+
+            if lang == "hi":
+                if sym_str and req_str:
+                    return f"मरीज़ को {sym_str} है और {req_str} चाहिए।{polite}"
+                if sym_str:
+                    return f"मरीज़ को {sym_str} की समस्या है।{polite}"
+                if req_str:
+                    return f"मरीज़ को {req_str} चाहिए।{polite}"
+                return f"मरीज़ को चिकित्सा सहायता चाहिए।{polite}"
+            if lang == "or":
+                if sym_str and req_str:
+                    return f"ରୋଗୀଙ୍କୁ {sym_str} ଅଛି ଏବଂ {req_str} ଦରକାର।{polite}"
+                if sym_str:
+                    return f"ରୋଗୀଙ୍କୁ {sym_str} ସମସ୍ୟା ଅଛି।{polite}"
+                if req_str:
+                    return f"ରୋଗୀଙ୍କୁ {req_str} ଦରକାର।{polite}"
+                return f"ରୋଗୀଙ୍କୁ ଚିକିତ୍ସା ସହାୟତା ଦରକାର।{polite}"
+            if lang == "te":
+                if sym_str and req_str:
+                    return f"రోగికి {sym_str} ఉంది మరియు {req_str} కావాలి.{polite}"
+                if sym_str:
+                    return f"రోగికి {sym_str} సమస్య ఉంది.{polite}"
+                if req_str:
+                    return f"రోగికి {req_str} కావాలి.{polite}"
+                return f"రోగికి వైద్య సహాయం కావాలి.{polite}"
+
+            # English
+            if sym_str and req_str:
+                return f"Patient reports {sym_str} and requests {req_str}.{polite}"
+            if sym_str:
+                return f"Patient reports {sym_str}.{polite}"
+            if req_str:
+                return f"Patient requests {req_str}.{polite}"
+            return f"Patient requires medical attention.{polite}"
+
+        natural_eng = _build_lang("en")
+        translated = _build_lang(target_lang if target_lang in {"en", "hi", "or", "te"} else "en")
         phonetic = None
 
     return SynthesizeResponse(
