@@ -573,6 +573,7 @@ def test_gemini_client_json_parser_and_pruned_model():
     assert extract_json_payload("not valid json") is None
 
     m = get_model()
+    assert m is not None
     assert len(m["classes"]) == 25
     assert m["model"].ccp_alpha > 0
 
@@ -673,3 +674,8 @@ def test_active_alerts_scribe_auto_drugs_and_fhir_encounter():
     )
     assert r_fhir.status_code == 200
     assert r_fhir.json()["resourceType"] == "Bundle"
+
+    # Canonical ISL 25-sign tokens map to ESI-1 (RED), ESI-2 (ORANGE), ESI-3 (YELLOW)
+    assert _run(_req("POST", "/api/emergency/triage-evaluate", json={"isl_tokens": ["I", "BREATHE"]})).json()["triage_color"] == "RED"
+    assert _run(_req("POST", "/api/emergency/triage-evaluate", json={"isl_tokens": ["CHEST", "PAIN"]})).json()["triage_color"] == "ORANGE"
+    assert _run(_req("POST", "/api/emergency/triage-evaluate", json={"isl_tokens": ["I", "PAIN", "STOMACH"]})).json()["triage_color"] == "YELLOW"

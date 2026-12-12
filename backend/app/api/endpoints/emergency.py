@@ -277,8 +277,8 @@ class PatientVitalsInput(BaseModel):
     heart_rate_bpm: Optional[int] = Field(default=None, json_schema_extra={"example": 128})
     spo2_percent: Optional[int] = Field(default=None, json_schema_extra={"example": 89})
     systolic_bp: Optional[int] = Field(default=None, json_schema_extra={"example": 85})
-    pain_score: Optional[int] = Field(default=8, ge=0, le=10, json_schema_extra={"example": 8})
-    distress_facial_blinks: Optional[int] = Field(default=3, json_schema_extra={"example": 3})
+    pain_score: Optional[int] = Field(default=None, ge=0, le=10, json_schema_extra={"example": 8})
+    distress_facial_blinks: Optional[int] = Field(default=None, json_schema_extra={"example": 3})
 
 
 class ClinicalTriageRequest(BaseModel):
@@ -320,9 +320,9 @@ async def evaluate_clinical_triage(request: ClinicalTriageRequest) -> ClinicalTr
     is_level_1 = False
     level_1_reasons = []
 
-    if any(t in tokens for t in ["CANNOT_BREATHE", "BREATHLESS", "UNCONSCIOUS", "FAINT", "COLLAPSE"]):
+    if any(t in tokens for t in ["CANNOT_BREATHE", "BREATHLESS", "BREATHE", "EMERGENCY", "UNCONSCIOUS", "FAINT", "COLLAPSE"]):
         is_level_1 = True
-        level_1_reasons.append("Severe respiratory distress tokens detected")
+        level_1_reasons.append("Severe respiratory distress or emergency tokens detected")
 
     if vitals.spo2_percent and vitals.spo2_percent < 90:
         is_level_1 = True
@@ -351,7 +351,7 @@ async def evaluate_clinical_triage(request: ClinicalTriageRequest) -> ClinicalTr
     is_level_2 = False
     level_2_reasons = []
 
-    if any(t in tokens for t in ["CHEST_PAIN", "HEART", "BLEEDING", "BLOOD", "STROKE"]):
+    if any(t in tokens for t in ["CHEST_PAIN", "CHEST", "HEART", "BLEEDING", "BLOOD", "STROKE"]):
         is_level_2 = True
         level_2_reasons.append("Acute vascular/cardiac warning tokens")
 
@@ -378,8 +378,8 @@ async def evaluate_clinical_triage(request: ClinicalTriageRequest) -> ClinicalTr
             timestamp_iso=now_iso
         )
 
-    # Rule 3: Moderate Symptoms (ESI 3) - Abdominal Pain, High Fever
-    if any(t in tokens for t in ["STOMACH_PAIN", "PAIN_STOMACH", "FEVER", "VOMIT", "DIZZY"]):
+    # Rule 3: Moderate Symptoms (ESI 3) - Abdominal Pain, High Fever, Headache
+    if any(t in tokens for t in ["STOMACH_PAIN", "PAIN_STOMACH", "STOMACH", "PAIN", "FEVER", "HEADACHE", "VOMIT", "DIZZY"]):
         return ClinicalTriageResponse(
             patient_id=request.patient_id or "PAT-9842",
             patient_name=request.patient_name or "Rahul Sahoo",

@@ -186,11 +186,11 @@ export default function HospitalKiosk({
   };
 
   const isCriticalTriage =
-    accumulatedTokens.some((t) => ['CHEST_PAIN', 'BLEEDING', 'BREATHING'].includes(t)) ||
+    accumulatedTokens.some((t) => ['CHEST', 'CHEST_PAIN', 'BLOOD', 'BLEEDING', 'BREATHE', 'BREATHING', 'EMERGENCY'].includes(t)) ||
     coughResult?.triage_urgency?.includes('1');
 
   const isUrgentTriage = accumulatedTokens.some((t) =>
-    ['PAIN', 'FEVER', 'STOMACH', 'DIZZY'].includes(t)
+    ['PAIN', 'FEVER', 'HEADACHE', 'STOMACH', 'DIZZY'].includes(t)
   );
 
   const triageColor = isCriticalTriage ? '#B91C1C' : isUrgentTriage ? '#B45309' : '#0F766E';
