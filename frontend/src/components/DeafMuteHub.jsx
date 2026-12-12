@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Hand,
   Sparkles,
@@ -8,26 +8,39 @@ import {
   ArrowLeft,
   Radio,
   Activity,
+  Play,
+  Send,
 } from 'lucide-react';
 import AnatomicalBodyMap from './AnatomicalBodyMap';
 import AudioWaveVisualizer from './AudioWaveVisualizer';
+import LiveCameraTracker from './LiveCameraTracker';
+import IslSignAvatarCanvas from './IslSignAvatarCanvas';
 
 /**
  * DeafMuteHub
  * Phase 2: Deaf & Mute Gesture Recognition Hub Component
  * - Golden Cream Glassmorphism Architecture
  * - Categorized Medical ISL Vocabulary Palette (22 Clinical Signs)
- * - Interactive Sign Pose Avatar & Hand Joint Visualizer
+ * - Live MediaPipe Hands WebSocket Camera + 21-Joint ISL Avatar Player
  * - SOV Grammar Sentence Builder with Reordering & One-Tap Clinical Templates
  * - Gemini 1.5 Natural Language Synthesis & Multilingual Edge-TTS Audio
  */
 export default function DeafMuteHub({
+  currentSign = 'PAIN',
+  setCurrentSign,
+  setCurrentConfidence,
   accumulatedTokens,
   setAccumulatedTokens,
   synthesizedText,
   translatedResult,
   isTranslating,
   handleSynthesizeTokens,
+  doctorSpeechInput = '',
+  setDoctorSpeechInput,
+  handleDoctorToGloss,
+  doctorGlosses = [],
+  doctorGrammarGloss = '',
+  doctorSignClips = [],
   selectedLanguage,
   isPlayingAudio,
   handlePlayAudio,
@@ -36,6 +49,30 @@ export default function DeafMuteHub({
   const [activePreviewSign, setActivePreviewSign] = useState(null);
   const [lastAddedSign, setLastAddedSign] = useState(null);
   const [showBodyMap, setShowBodyMap] = useState(false);
+  const [activeClipIndex, setActiveClipIndex] = useState(-1);
+  const [isPlayingSequence, setIsPlayingSequence] = useState(false);
+
+  useEffect(() => {
+    let interval = null;
+    if (isPlayingSequence && doctorGlosses.length > 0) {
+      interval = setInterval(() => {
+        setActiveClipIndex((prev) => {
+          if (prev >= doctorGlosses.length - 1) {
+            setIsPlayingSequence(false);
+            return -1;
+          }
+          return prev + 1;
+        });
+      }, 1100);
+    }
+    return () => clearInterval(interval);
+  }, [isPlayingSequence, doctorGlosses]);
+
+  const handleStartSequencePlay = () => {
+    if (doctorGlosses.length === 0) return;
+    setActiveClipIndex(0);
+    setIsPlayingSequence(true);
+  };
 
   // Categorized Medical ISL Dictionary with Gesture Articulation Details
   const VOCABULARY = [
@@ -205,6 +242,144 @@ export default function DeafMuteHub({
           >
             WCAG 2.1 AAA
           </span>
+        </div>
+      </div>
+
+      {/* Live MediaPipe Hand Camera + 21-Joint Doctor-to-ISL Avatar */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '18px' }}>
+        <div
+          style={{
+            background: 'rgba(255, 255, 255, 0.78)',
+            border: '1px solid rgba(217, 180, 130, 0.45)',
+            borderRadius: '18px',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ fontSize: '12px', fontWeight: '800', color: '#0F766E', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Live ISL Hand Tracker (WebSocket Stream)
+          </div>
+          <LiveCameraTracker
+            activeSign={currentSign || 'PAIN'}
+            onSignDetected={(sign, conf) => {
+              if (setCurrentSign) setCurrentSign(sign);
+              if (typeof conf === 'number' && setCurrentConfidence) setCurrentConfidence(conf);
+              setAccumulatedTokens((prev) => (prev[prev.length - 1] === sign ? prev : [...prev, sign]));
+              setLastAddedSign(sign);
+            }}
+          />
+        </div>
+
+        <div
+          style={{
+            background: 'rgba(255, 255, 255, 0.78)',
+            border: '1px solid rgba(217, 180, 130, 0.45)',
+            borderRadius: '18px',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+            <div>
+              <div style={{ fontSize: '12px', fontWeight: '800', color: '#B45309', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Doctor-to-ISL 21-Joint Avatar Playback
+              </div>
+              {doctorGrammarGloss && (
+                <div style={{ fontSize: '11px', color: '#78716C', marginTop: '2px' }}>
+                  SOV Gloss: <strong style={{ color: '#B45309' }}>{doctorGrammarGloss}</strong>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleStartSequencePlay}
+              disabled={doctorGlosses.length === 0}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                background: isPlayingSequence ? '#15803D' : '#0F766E',
+                color: '#FFFFFF',
+                fontSize: '11px',
+                fontWeight: '700',
+                cursor: doctorGlosses.length === 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              <Play size={11} />
+              {isPlayingSequence ? `Playing ${activeClipIndex + 1}/${doctorGlosses.length}` : 'Play Sequence'}
+            </button>
+          </div>
+
+          {setDoctorSpeechInput && handleDoctorToGloss && (
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                type="text"
+                value={doctorSpeechInput}
+                onChange={(e) => setDoctorSpeechInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleDoctorToGloss()}
+                placeholder="Type doctor instruction for ISL avatar..."
+                style={{
+                  flex: 1,
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  background: '#FFFFFF',
+                  border: '1px solid rgba(217, 180, 130, 0.5)',
+                  fontSize: '12px',
+                  color: '#1C1917',
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => handleDoctorToGloss()}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '8px',
+                  background: '#B45309',
+                  color: '#FFFFFF',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <Send size={12} /> Sign
+              </button>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {doctorGlosses.map((g, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setActiveClipIndex(idx)}
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  background: activeClipIndex === idx ? '#FEF3C7' : '#FFFFFF',
+                  color: activeClipIndex === idx ? '#B45309' : '#57534E',
+                  border: `1px solid ${activeClipIndex === idx ? '#B45309' : 'rgba(217, 180, 130, 0.45)'}`,
+                  fontSize: '11px',
+                  fontWeight: '700',
+                }}
+              >
+                {idx + 1}. {g}
+              </button>
+            ))}
+          </div>
+
+          <IslSignAvatarCanvas
+            clips={doctorSignClips}
+            glosses={doctorGlosses}
+            activeClipIndex={activeClipIndex}
+          />
         </div>
       </div>
 
@@ -438,7 +613,7 @@ export default function DeafMuteHub({
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <button
             type="button"
-            onClick={handleSynthesizeTokens}
+            onClick={() => handleSynthesizeTokens()}
             disabled={isTranslating || accumulatedTokens.length === 0}
             className={accumulatedTokens.length > 0 ? 'btn-shimmer-gold' : ''}
             style={{

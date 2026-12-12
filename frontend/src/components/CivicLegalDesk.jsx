@@ -76,12 +76,13 @@ const INITIAL_PAST_GRIEVANCES = [
   },
 ];
 
-export default function CivicLegalDesk({ activePatient = null }) {
+export default function CivicLegalDesk({ activePatient = null, selectedLanguage = 'hi-IN' }) {
   const activePatientId = activePatient?.id || 'PAT-9842';
   const activePatientName = activePatient?.name || 'Rahul Sahoo';
   const activePatientAbha = activePatient?.abha_id || '91-4829-1039-4820';
   const [selectedTemplate, setSelectedTemplate] = useState(GRIEVANCE_TEMPLATES[0]);
   const [inputText, setInputText] = useState(GRIEVANCE_TEMPLATES[0].presetText);
+  const [incidentDate, setIncidentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(INITIAL_ANALYSIS);
   const [generatedNotice, setGeneratedNotice] = useState(null);
@@ -104,7 +105,7 @@ export default function CivicLegalDesk({ activePatient = null }) {
     try {
       const res = await api.analyzeGrievance(
         inputText,
-        'hi',
+        (selectedLanguage || 'hi-IN').split('-')[0],
         'District Civil Hospital',
         activePatientId
       );
@@ -114,7 +115,7 @@ export default function CivicLegalDesk({ activePatient = null }) {
     } finally {
       setAnalyzing(false);
     }
-  }, [inputText, activePatientId]);
+  }, [inputText, activePatientId, selectedLanguage]);
 
   useEffect(() => {
     let active = true;
@@ -132,9 +133,10 @@ export default function CivicLegalDesk({ activePatient = null }) {
         patient_name: activePatientName,
         abha_id: activePatientAbha,
         hospital_name: 'District Civil Hospital, Medical Superintendant Office',
-        incident_date: '2026-11-20',
+        incident_date: incidentDate,
         disputed_amount: selectedTemplate.amount,
-        grievance_category: selectedTemplate.id,
+        grievance_category: analysisResult?.grievance_category || selectedTemplate.id,
+        language: (selectedLanguage || 'en-IN').split('-')[0],
         detailed_facts: inputText,
       });
       setGeneratedNotice(res);
@@ -293,6 +295,25 @@ export default function CivicLegalDesk({ activePatient = null }) {
                 resize: 'none',
               }}
             />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px', gap: '8px' }}>
+              <label htmlFor="civic-incident-date" style={{ fontSize: '11px', fontWeight: '700', color: '#78716C' }}>
+                Incident Date:
+              </label>
+              <input
+                id="civic-incident-date"
+                type="date"
+                value={incidentDate}
+                onChange={(e) => setIncidentDate(e.target.value)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(217, 180, 130, 0.45)',
+                  background: '#FFFFFF',
+                  fontSize: '12px',
+                  color: '#1C1917',
+                }}
+              />
+            </div>
           </div>
 
           {/* Action Button: Analyze Legal Rights */}
@@ -326,19 +347,32 @@ export default function CivicLegalDesk({ activePatient = null }) {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
               {pastGrievances.map((g, i) => (
-                <div
-                  key={i}
+                <button
+                  key={g.id || i}
+                  type="button"
+                  onClick={() =>
+                    setGeneratedNotice({
+                      notice_id: g.id || `CASE-${i + 1}`,
+                      recipient_title: g.target_entity || 'District Civil Hospital',
+                      subject_line: g.grievance_type,
+                      formal_notice_body: g.notice_body || g.narrative || 'No notice body archived.',
+                      statutory_deadlines: '48 Hours from Electronic Delivery Timestamp',
+                      created_at: g.created_at,
+                    })
+                  }
                   style={{
                     padding: '8px 12px',
                     borderRadius: '8px',
-                    background: 'rgba(255, 255, 255, 0.85)',
-                    border: '1px solid rgba(217, 180, 130, 0.3)',
+                    background: generatedNotice?.notice_id === g.id ? 'rgba(254, 243, 199, 0.95)' : 'rgba(255, 255, 255, 0.85)',
+                    border: `1px solid ${generatedNotice?.notice_id === g.id ? '#B45309' : 'rgba(217, 180, 130, 0.3)'}`,
                     fontSize: '11px',
+                    textAlign: 'left',
+                    cursor: 'pointer',
                   }}
                 >
                   <div style={{ fontWeight: '800', color: '#1C1917' }}>{g.grievance_type}</div>
-                  <div style={{ color: '#15803D', fontWeight: '700', marginTop: '2px' }}>{g.status}</div>
-                </div>
+                  <div style={{ color: '#15803D', fontWeight: '700', marginTop: '2px' }}>{g.status} · Click to view notice</div>
+                </button>
               ))}
             </div>
           </div>

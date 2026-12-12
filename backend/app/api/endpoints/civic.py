@@ -43,6 +43,7 @@ class NoticeGenerateRequest(BaseModel):
     incident_date: Optional[str] = Field(default="2026-11-20")
     disputed_amount: Optional[str] = Field(default="₹15,000")
     grievance_category: str = Field(default="AYUSHMAN_DENIAL")
+    language: Optional[str] = Field(default="en", example="en")
     detailed_facts: str = Field(
         default="Patient was admitted in acute abdominal emergency with valid ABHA PM-JAY card. Hospital staff illegally demanded advance cash."
     )
@@ -145,6 +146,106 @@ async def analyze_grievance(request: GrievanceAnalyzeRequest):
     )
 
 
+def _build_category_notice(request: NoticeGenerateRequest, notice_id: str, now_str: str, statute_text: str) -> tuple[str, str]:
+    """Builds category-specific and language-aware statutory notice subject and body."""
+    cat = (request.grievance_category or "AYUSHMAN_DENIAL").upper()
+    lang = (request.language or "en").split("-")[0].lower()
+
+    # Try Gemini structured notice generation when API key is configured
+    from app.core.gemini_client import generate_clinical_json
+    gemini_notice = generate_clinical_json(
+        f"""Draft a formal Indian medico-legal statutory rectification notice.
+Category: {cat}
+Language code: {lang} (en=English, hi=Hindi, or=Odia, te=Telugu)
+Patient: {request.patient_name} (ABHA: {request.abha_id})
+Hospital: {request.hospital_name}
+Incident Date: {request.incident_date}
+Disputed Amount: {request.disputed_amount}
+Facts: {request.detailed_facts}
+Applicable Statutes:\n{statute_text}
+
+Return strict JSON:
+{{"subject_line": "...", "formal_notice_body": "..."}}"""
+    )
+    if gemini_notice and gemini_notice.get("formal_notice_body"):
+        return (
+            gemini_notice.get("subject_line") or f"STATUTORY RECTIFICATION NOTICE ({cat})",
+            gemini_notice["formal_notice_body"],
+        )
+
+    lang_headers = {
+        "en": ("LEGAL DEMAND & STATUTORY RECTIFICATION NOTICE", "Date of Issuance", "Verified by: SignBridge Public Legal Aid Kiosk"),
+        "hi": ("वैधानिक मांग एवं सुधार सूचना (LEGAL DEMAND NOTICE)", "जारी करने की तिथि", "सत्यापित: साइनब्रिज जन-न्याय विधिक सहायता केंद्र"),
+        "or": ("ଆଇନଗତ ଦାବି ଏବଂ ସଂଶୋଧନ ନୋଟିସ୍ (LEGAL DEMAND NOTICE)", "ଜାରି ତାରିଖ", "ଯାଞ୍ଚିତ: ସାଇନ୍‌ବ୍ରିଜ୍ ଜନ-ନ୍ୟାୟ ଆଇନ ସହାୟତା କେନ୍ଦ୍ର"),
+        "te": ("చట్టపరమైన డిమాండ్ మరియు దిద్దుబాటు నోటీసు (LEGAL DEMAND NOTICE)", "జారీ తేదీ", "ధృవీకరించబడింది: సైన్‌బ్రిడ్జ్ జన-న్యాయ న్యాయ సహాయ కేంద్రం"),
+    }
+    title_line, date_lbl, footer_lbl = lang_headers.get(lang, lang_headers["en"])
+
+    if cat == "DISABILITY_DELAY":
+        subject = f"STATUTORY NOTICE FOR UDID DISABILITY CERTIFICATION DELAY (RPwD ACT 2016 SEC 58)"
+        facts_section = (
+            f"On or about {request.incident_date}, the Patient applied for statutory UDID Disability Assessment & Certification "
+            f"at your facility. The medical authority has exceeded the mandatory 30-day issuance timeline.\n"
+            f"   Details: {request.detailed_facts}"
+        )
+        demands_section = (
+            "   (a) Complete medical board assessment and issue the digital UDID Certificate within 48 hours.\n"
+            "   (b) Provide sign-language interpreter / accessible desk support under Section 25 of the RPwD Act 2016.\n"
+            "   (c) Log this delay in the State Disability Commissioner compliance register."
+        )
+    elif cat == "MEDICAL_OVERCHARGE":
+        subject = f"DEMAND FOR REFUND OF EXCESS BILLING {request.disputed_amount} & NLEM AUDIT (CPA 2019)"
+        facts_section = (
+            f"On or about {request.incident_date}, billing staff at your facility charged {request.disputed_amount} in excess "
+            f"of NLEM ceiling prices without providing an audited, itemized medical bill.\n"
+            f"   Details: {request.detailed_facts}"
+        )
+        demands_section = (
+            f"   (a) Provide a fully itemized GST/NLEM-compliant hospital bill within 24 hours.\n"
+            f"   (b) Refund the excess overcharged amount of {request.disputed_amount} within 48 hours.\n"
+            "   (c) Submit billing compliance verification to the District Clinical Establishments Nodal Officer."
+        )
+    else:
+        subject = f"DEMAND FOR REFUND OF {request.disputed_amount} & CEASE-AND-DESIST (PM-JAY VIOLATION)"
+        facts_section = (
+            f"On or about {request.incident_date}, the Patient presented at your facility in an acute medical emergency. "
+            f"Despite possessing an active ABHA Ayushman Bharat (PM-JAY) card, billing staff demanded an unauthorized "
+            f"cash deposit of {request.disputed_amount}.\n"
+            f"   Details: {request.detailed_facts}"
+        )
+        demands_section = (
+            f"   (a) Direct a complete refund of {request.disputed_amount} to the Patient's bank account within 48 hours.\n"
+            "   (b) Issue an itemized zero-balance hospital clearance under PM-JAY package guidelines.\n"
+            "   (c) Record this incident in your hospital Grievance Logbook as mandated by the State Health Authority."
+        )
+
+    body = f"""{title_line}
+Notice ID: {notice_id} | Category: {cat} | Language: {lang.upper()}
+{date_lbl}: {now_str}
+
+TO:
+The Medical Superintendent / Grievance Redressal Officer,
+{request.hospital_name}
+
+COMPLAINANT: {request.patient_name} (ABHA ID: {request.abha_id})
+
+1. STATEMENT OF FACTS:
+   {facts_section}
+
+2. STATUTORY VIOLATIONS:
+{statute_text}
+
+3. FORMAL RECTIFICATION DEMAND:
+   You are hereby called upon to immediately:
+{demands_section}
+
+FAILURE TO COMPLY within 48 hours will result in escalation to the District Health Authority, State Disability Commissioner, and Consumer Redressal Commission.
+
+{footer_lbl}
+Cryptographic Verification Token: SB-LEGAL-{notice_id}"""
+    return subject, body
+
+
 @router.post(
     "/generate-notice",
     response_model=NoticeGenerateResponse,
@@ -158,34 +259,7 @@ async def generate_notice(request: NoticeGenerateRequest):
     citations = STATUTE_KNOWLEDGE_BASE.get(request.grievance_category, STATUTE_KNOWLEDGE_BASE["AYUSHMAN_DENIAL"])
     statute_text = "\n".join([f"  • {c.act} [{c.section}]: {c.provision}" for c in citations])
 
-    body = f"""LEGAL DEMAND & STATUTORY RECTIFICATION NOTICE
-Notice ID: {notice_id} | Issued Under Section 12(2) CEA 2010 & Section 25 RPwD Act 2016
-Date of Issuance: {now_str}
-
-TO:
-The Medical Superintendent / Grievance Redressal Officer,
-{request.hospital_name}
-
-COMES NOW, {request.patient_name} (ABHA ID: {request.abha_id}), represented through the SignBridge Public Legal Aid Kiosk, and respectfully issues this statutory notice:
-
-1. STATEMENT OF FACTS:
-   On or about {request.incident_date}, the Patient presented at your facility in an acute medical emergency. Despite possessing an active and verified ABHA Ayushman Bharat (PM-JAY) Golden Card, staff at your billing counter demanded an unauthorized cash deposit of {request.disputed_amount}.
-   {request.detailed_facts}
-
-2. STATUTORY VIOLATIONS:
-{statute_text}
-
-3. FORMAL RECTIFICATION DEMAND:
-   You are hereby called upon to immediately:
-   (a) Direct a complete refund of {request.disputed_amount} to the Patient's registered bank account within 48 hours.
-   (b) Issue an itemized zero-balance hospital clearance under the PM-JAY package guidelines.
-   (c) Record this incident in your hospital Grievance Logbook as mandated by the State Health Authority.
-
-FAILURE TO COMPLY within 48 hours will result in automatic escalation to the District Health Authority, the State Disability Commissioner, and filing of a formal consumer compensation claim for willful statutory negligence.
-
-Issued on behalf of Citizen: {request.patient_name}
-Verified by: SignBridge Universal Autonomous Civic Guard
-Cryptographic Verification Token: SB-LEGAL-{notice_id}"""
+    subject_line, body = _build_category_notice(request, notice_id, now_str, statute_text)
 
     # Persist grievance in SQLite
     try:
@@ -202,7 +276,7 @@ Cryptographic Verification Token: SB-LEGAL-{notice_id}"""
             request.grievance_category,
             request.detailed_facts,
             request.hospital_name,
-            json.dumps([c.dict() for c in citations]),
+            json.dumps([c.model_dump() for c in citations]),
             body,
             "NOTICE_SERVED_PENDING_REFUND",
             now_iso,
@@ -215,7 +289,7 @@ Cryptographic Verification Token: SB-LEGAL-{notice_id}"""
     return NoticeGenerateResponse(
         notice_id=notice_id,
         recipient_title=f"Medical Superintendent, {request.hospital_name}",
-        subject_line=f"DEMAND FOR REFUND OF {request.disputed_amount} & CEASE-AND-DESIST (PM-JAY VIOLATION)",
+        subject_line=subject_line,
         formal_notice_body=body,
         statutory_deadlines="48 Hours from Electronic Delivery Timestamp",
         verification_qr_text=f"https://signbridge.gov.in/verify-notice/{notice_id}",

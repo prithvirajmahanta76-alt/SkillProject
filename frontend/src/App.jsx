@@ -927,7 +927,7 @@ export default function App() {
 
           {/* WING 4: MEDICO-LEGAL, AYUSHMAN & DISABILITY RIGHTS DESK (JAN NYAYA) */}
           {activeTab === 'civic' && (
-            <CivicLegalDesk activePatient={activePatient} />
+            <CivicLegalDesk activePatient={activePatient} selectedLanguage={selectedLanguage} />
           )}
 
           {/* WING 5: TACTICAL DISASTER & OFFLINE MESH TRIAGE (DISASTER MESH) */}
@@ -938,12 +938,21 @@ export default function App() {
           {/* TAB 2: DEAF & MUTE HUB (PHASE 2) */}
           {activeTab === 'deaf_hub' && (
             <DeafMuteHub
+              currentSign={currentSign}
+              setCurrentSign={setCurrentSign}
+              setCurrentConfidence={setCurrentConfidence}
               accumulatedTokens={accumulatedTokens}
               setAccumulatedTokens={setAccumulatedTokens}
               synthesizedText={synthesizedText}
               translatedResult={translatedResult}
               isTranslating={isTranslating}
               handleSynthesizeTokens={handleSynthesizeTokens}
+              doctorSpeechInput={doctorSpeechInput}
+              setDoctorSpeechInput={setDoctorSpeechInput}
+              handleDoctorToGloss={handleDoctorToGloss}
+              doctorGlosses={doctorGlosses}
+              doctorGrammarGloss={doctorGrammarGloss}
+              doctorSignClips={doctorSignClips}
               selectedLanguage={selectedLanguage}
               isPlayingAudio={isPlayingAudio}
               handlePlayAudio={handlePlayAudio}
