@@ -601,3 +601,75 @@ def test_vision_signboard_localized_presets():
     assert r_rest.status_code == 200
     assert "RESTROOM" in r_rest.json()["detected_text"]
     assert r_rest.json()["emergency_facility"] is False
+
+
+def test_patient_contact_fields_auth_config_and_face_calibration():
+    r_cfg = _run(_req("GET", "/api/auth/config"))
+    assert r_cfg.status_code == 200
+    assert "show_demo_pins" in r_cfg.json()
+
+    r_pat = _run(
+        _req(
+            "POST",
+            "/api/consultation/patients",
+            json={
+                "name": "Kiran Mohanty",
+                "age": 29,
+                "blood_group": "O+",
+                "phone": "+91 99370-12345",
+                "emergency_contact": "Smt. Mohanty (+91 99370-54321)",
+            },
+        )
+    )
+    assert r_pat.status_code == 201
+    pat = r_pat.json()
+    assert pat["phone"] == "+91 99370-12345"
+    assert pat["emergency_contact"] == "Smt. Mohanty (+91 99370-54321)"
+
+    r_fcal = _run(
+        _req(
+            "POST",
+            "/api/face-control/calibrate",
+            json={"baseline_ear": 0.30, "baseline_pitch": 12.0, "baseline_yaw": 0.0, "patient_id": pat["id"]},
+        )
+    )
+    assert r_fcal.status_code == 200
+    from app.api.endpoints.face_control import _CALIBRATED_BASELINES
+    _CALIBRATED_BASELINES.clear()  # Force read from SQLite user_calibrations table
+    r_fdet = _run(
+        _req(
+            "POST",
+            "/api/face-control/detect-gesture",
+            json={"ear": 0.30, "pitch": 13.0, "yaw": 0.0, "patient_id": pat["id"]},
+        )
+    )
+    assert r_fdet.status_code == 200
+    assert r_fdet.json()["action"] == "IDLE"
+
+
+def test_active_alerts_scribe_auto_drugs_and_fhir_encounter():
+    r_active = _run(_req("GET", "/api/emergency/active-alerts"))
+    assert r_active.status_code == 200
+    assert "total_active_alerts" in r_active.json()
+
+    # Empty prescribed_drugs triggers transcript auto-detection (previously raised NameError: text_low)
+    r_scribe = _run(
+        _req(
+            "POST",
+            "/api/scribe/transcribe-audit",
+            json={"raw_transcript": "Doctor: Give Dolo 650 twice daily for fever.", "prescribed_drugs": []},
+        )
+    )
+    assert r_scribe.status_code == 200
+    assert any("Paracetamol" in d["drug"] for d in r_scribe.json()["verified_drugs"])
+
+    # Legacy /fhir-encounter resolves patient via shared resolve_patient_profile
+    r_fhir = _run(
+        _req(
+            "POST",
+            "/api/translate/fhir-encounter",
+            json={"patient_id": "PAT-9842", "chief_complaint": "Stomach pain", "clinical_signs": ["PAIN", "STOMACH"]},
+        )
+    )
+    assert r_fhir.status_code == 200
+    assert r_fhir.json()["resourceType"] == "Bundle"

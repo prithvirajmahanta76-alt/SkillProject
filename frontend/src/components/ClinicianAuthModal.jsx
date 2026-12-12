@@ -17,9 +17,22 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
   const [loading, setLoading] = useState(false);
   const [auditEntries, setAuditEntries] = useState([]);
   const [loadingAudit, setLoadingAudit] = useState(false);
+  const [showDemoPins, setShowDemoPins] = useState(false);
 
   const selectedPreset = ROLE_PRESETS.find((r) => r.id === role) || ROLE_PRESETS[2];
   const canViewAudit = authSession && ['clinician', 'admin'].includes(authSession.role);
+
+  useEffect(() => {
+    let active = true;
+    api.getAuthConfig()
+      .then((cfg) => {
+        if (active && cfg && typeof cfg.show_demo_pins === 'boolean') {
+          setShowDemoPins(cfg.show_demo_pins);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const fetchAudit = useCallback(async () => {
     if (!canViewAudit) return;
@@ -107,7 +120,10 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
           {selectedPreset.needsPin && (
             <div>
               <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                Staff Verification PIN (Hospital Default: <code style={{ fontFamily: 'var(--font-mono)' }}>{selectedPreset.hint}</code>)
+                Staff Verification PIN
+                {showDemoPins && (
+                  <> (Dev PIN: <code style={{ fontFamily: 'var(--font-mono)' }}>{selectedPreset.hint}</code>)</>
+                )}
               </label>
               <input
                 type="password"
@@ -161,7 +177,7 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
 
           {!canViewAudit ? (
             <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', fontSize: '12px', color: 'var(--text-muted)' }}>
-              Sign in as Attending Clinician (PIN <code style={{ fontFamily: 'var(--font-mono)' }}>4421</code>) or Admin to inspect tamper-evident SHA-256 audit entries and digitally sign OPD prescriptions.
+              Sign in as Attending Clinician or Admin{showDemoPins ? <> (Dev PIN <code style={{ fontFamily: 'var(--font-mono)' }}>4421</code>)</> : ''} to inspect tamper-evident SHA-256 audit entries and digitally sign OPD prescriptions.
             </div>
           ) : loadingAudit ? (
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Loading audit logs...</div>

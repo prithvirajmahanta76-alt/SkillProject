@@ -1,9 +1,6 @@
 import base64
-import json
 import re
-import datetime
-import time as _time
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, status
 from google import genai
 from google.genai import types
@@ -11,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.config import settings
+from app.core.gemini_client import extract_json_payload
 
 router = APIRouter()
 
@@ -25,18 +23,7 @@ _OFFLINE_MEDICINE_ROTATION = [
 ]
 _medicine_scan_counter = 0
 
-# Patient Documented Allergies Registry
-PATIENT_ALLERGY_REGISTRY: Dict[str, Dict[str, Any]] = {
-    "PAT-9842": {
-        "name": "Rahul Sahoo",
-        "abha_id": "91-4829-1039-4820",
-        "allergies": ["Penicillin", "Amoxicillin", "Ampicillin"],
-        "chronic_conditions": ["Mild Asthma"],
-    }
-}
-
-# Indian Clinical Essential Medicines Knowledge Base (NLEM / CDSCO Standards)
-INDIAN_ESSENTIAL_DRUGS_DB = {
+INDIAN_ESSENTIAL_DRUGS_DB: Dict[str, Dict[str, Any]] = {
     "paracetamol": {
         "name": "Paracetamol (Dolo 650)",
         "strength": "650 mg",
@@ -229,16 +216,7 @@ Respond strictly in pure JSON format:
             model=settings.GEMINI_MODEL,
             contents=[prompt, image_part],
         )
-
-        raw_text = response.text.strip()
-        if raw_text.startswith("```json"):
-            raw_text = raw_text[7:]
-        if raw_text.startswith("```"):
-            raw_text = raw_text[3:]
-        if raw_text.endswith("```"):
-            raw_text = raw_text[:-3]
-
-        return json.loads(raw_text.strip())
+        return extract_json_payload(response.text or "")
     except Exception:
         return None
 
@@ -275,16 +253,7 @@ Respond strictly in pure JSON format:
             model=settings.GEMINI_MODEL,
             contents=[prompt, image_part],
         )
-
-        raw_text = response.text.strip()
-        if raw_text.startswith("```json"):
-            raw_text = raw_text[7:]
-        if raw_text.startswith("```"):
-            raw_text = raw_text[3:]
-        if raw_text.endswith("```"):
-            raw_text = raw_text[:-3]
-
-        return json.loads(raw_text.strip())
+        return extract_json_payload(response.text or "")
     except Exception:
         return None
 
@@ -304,10 +273,10 @@ async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
 
     # 2. Match with Indian Clinical Drug Knowledge Base
     target_lang = request.preferred_language.split("-")[0]
-    matched_entry = None
+    matched_entry: Optional[Dict[str, Any]] = None
 
     if gemini_result and "medicine_name" in gemini_result:
-        med_name_lower = gemini_result["medicine_name"].lower()
+        med_name_lower = str(gemini_result["medicine_name"]).lower()
         for key, entry in INDIAN_ESSENTIAL_DRUGS_DB.items():
             if key in med_name_lower:
                 matched_entry = entry
@@ -321,26 +290,33 @@ async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
         matched_entry = INDIAN_ESSENTIAL_DRUGS_DB.get(offline_key, INDIAN_ESSENTIAL_DRUGS_DB["paracetamol"])
 
     # 3. Patient Allergy Contraindication Cross-Check (SQLite dynamic lookup + fallback)
-    from app.api.endpoints.consultation import get_patient_profile_by_id
+    from app.api.endpoints.consultation import resolve_patient_profile
     has_allergy_risk = False
-    allergy_warnings = list(
-        matched_entry["warnings"] if matched_entry else gemini_result.get("warnings", [])
+    base_warnings = (
+        list(matched_entry["warnings"])
+        if matched_entry
+        else list(gemini_result.get("warnings", [])) if gemini_result else []
     )
+    allergy_warnings: List[str] = [str(w) for w in base_warnings]
     target_pid = request.patient_id or "PAT-9842"
-    patient_info = get_patient_profile_by_id(target_pid) or PATIENT_ALLERGY_REGISTRY.get(target_pid)
+    patient_info = resolve_patient_profile(target_pid)
 
-    allergy_check_tokens = []
+    allergy_check_tokens: List[str] = []
     if matched_entry:
-        allergy_check_tokens.append(matched_entry.get("name", ""))
-        allergy_check_tokens.extend(matched_entry.get("active_ingredients", []))
+        allergy_check_tokens.append(str(matched_entry.get("name", "")))
+        raw_ing = matched_entry.get("active_ingredients", [])
+        if isinstance(raw_ing, list):
+            allergy_check_tokens.extend(str(x) for x in raw_ing)
         if matched_entry.get("allergy_family"):
-            allergy_check_tokens.append(matched_entry["allergy_family"])
+            allergy_check_tokens.append(str(matched_entry["allergy_family"]))
     if gemini_result:
-        allergy_check_tokens.append(gemini_result.get("medicine_name", ""))
-        allergy_check_tokens.extend(gemini_result.get("active_ingredients", []))
+        allergy_check_tokens.append(str(gemini_result.get("medicine_name", "")))
+        g_ing = gemini_result.get("active_ingredients", [])
+        if isinstance(g_ing, list):
+            allergy_check_tokens.extend(str(x) for x in g_ing)
 
     if patient_info:
-        combined_drug_desc = " ".join(str(t) for t in allergy_check_tokens if t)
+        combined_drug_desc = " ".join(t for t in allergy_check_tokens if t)
         conflict = check_drug_allergy_conflicts(patient_info.get("allergies", []), combined_drug_desc)
         if conflict:
             has_allergy_risk = True
@@ -350,32 +326,64 @@ async def scan_medicine(request: MedicineScanRequest) -> MedicineScanResponse:
             )
 
     if gemini_result and "medicine_name" in gemini_result:
-        spoken = gemini_result.get("spoken_summary") or (
-            matched_entry["spoken"].get(target_lang, matched_entry["spoken"]["en"]) if matched_entry else f"{gemini_result['medicine_name']} scanned."
+        spoken = str(
+            gemini_result.get("spoken_summary")
+            or (matched_entry["spoken"].get(target_lang, matched_entry["spoken"]["en"]) if matched_entry else f"{gemini_result['medicine_name']} scanned.")
         )
+    elif matched_entry:
+        spoken_map: Dict[str, str] = matched_entry["spoken"]
+        spoken = str(spoken_map.get(target_lang, spoken_map["en"]))
     else:
-        spoken = matched_entry["spoken"].get(target_lang, matched_entry["spoken"]["en"])
+        spoken = "Medicine scanned."
 
     if has_allergy_risk:
         spoken = "Warning: Allergy Conflict! Patient is allergic to this medicine. " + spoken
 
+    if gemini_result:
+        res_name = str(gemini_result.get("medicine_name", matched_entry["name"] if matched_entry else "Unknown Medicine"))
+        res_strength_val = gemini_result.get("strength", matched_entry["strength"] if matched_entry else None)
+        res_strength = str(res_strength_val) if res_strength_val is not None else None
+        raw_gemini_ing = gemini_result.get("active_ingredients", matched_entry["active_ingredients"] if matched_entry else [])
+        res_ingredients: List[str] = [str(i) for i in raw_gemini_ing] if isinstance(raw_gemini_ing, list) else [str(raw_gemini_ing)]
+        res_dosage = str(gemini_result.get("dosage_instructions", matched_entry["dosage"] if matched_entry else "Consult physician before use."))
+        res_expiry_val = gemini_result.get("expiry_date", matched_entry["expiry_date"] if matched_entry else None)
+        res_expiry = str(res_expiry_val) if res_expiry_val is not None else None
+        res_expired = bool(gemini_result.get("is_expired", matched_entry["is_expired"] if matched_entry else False))
+        res_conf = float(gemini_result.get("confidence", 0.965))
+    elif matched_entry:
+        res_name = str(matched_entry["name"])
+        res_strength = str(matched_entry["strength"])
+        res_ingredients = [str(i) for i in matched_entry["active_ingredients"]]
+        res_dosage = str(matched_entry["dosage"])
+        res_expiry = str(matched_entry["expiry_date"])
+        res_expired = bool(matched_entry["is_expired"])
+        res_conf = 0.965
+    else:
+        res_name = "Unknown Medicine"
+        res_strength = None
+        res_ingredients = []
+        res_dosage = "Consult physician before use."
+        res_expiry = None
+        res_expired = False
+        res_conf = 0.90
+
     return MedicineScanResponse(
-        medicine_name=gemini_result.get("medicine_name", matched_entry["name"] if matched_entry else "Unknown Medicine") if gemini_result else matched_entry["name"],
-        strength=gemini_result.get("strength", matched_entry["strength"] if matched_entry else None) if gemini_result else matched_entry["strength"],
-        active_ingredients=gemini_result.get("active_ingredients", matched_entry["active_ingredients"] if matched_entry else []) if gemini_result else matched_entry["active_ingredients"],
-        dosage_instructions=gemini_result.get("dosage_instructions", matched_entry["dosage"] if matched_entry else "Consult physician before use.") if gemini_result else matched_entry["dosage"],
-        expiry_date=gemini_result.get("expiry_date", matched_entry["expiry_date"] if matched_entry else None) if gemini_result else matched_entry["expiry_date"],
-        is_expired=gemini_result.get("is_expired", matched_entry["is_expired"] if matched_entry else False) if gemini_result else matched_entry["is_expired"],
-        schedule=matched_entry.get("schedule", "Prescription / Verified Scan") if matched_entry else "Gemini Vision OCR Scan",
+        medicine_name=res_name,
+        strength=res_strength,
+        active_ingredients=res_ingredients,
+        dosage_instructions=res_dosage,
+        expiry_date=res_expiry,
+        is_expired=res_expired,
+        schedule=str(matched_entry.get("schedule", "Prescription / Verified Scan")) if matched_entry else "Gemini Vision OCR Scan",
         has_allergy_contraindication=has_allergy_risk,
         warnings=allergy_warnings,
         spoken_summary=spoken,
-        confidence=float(gemini_result.get("confidence", 0.965)) if gemini_result else 0.965,
+        confidence=res_conf,
     )
 
 
 # Clinical Drug-Drug Interaction (DDI) & Pharmacovigilance Rules
-DDI_RULES_MATRIX = [
+DDI_RULES_MATRIX: List[Dict[str, Any]] = [
     {
         "pair": ("aspirin", "warfarin"),
         "severity": "CRITICAL",
@@ -477,11 +485,10 @@ class DDICheckResponse(BaseModel):
     description="Cross-references active medications, newly prescribed drugs, and patient allergies against CDSCO/FDA pharmacovigilance rules.",
 )
 async def check_drug_drug_interactions(request: DDICheckRequest) -> DDICheckResponse:
-    from app.api.endpoints.consultation import get_patient_profile_by_id
+    from app.api.endpoints.consultation import resolve_patient_profile
     target_pid = request.patient_id or "PAT-9842"
     patient = (
-        get_patient_profile_by_id(target_pid)
-        or PATIENT_ALLERGY_REGISTRY.get(target_pid)
+        resolve_patient_profile(target_pid)
         or {"name": "General OPD Patient", "allergies": []}
     )
 
@@ -544,7 +551,7 @@ async def check_drug_drug_interactions(request: DDICheckRequest) -> DDICheckResp
     )
 
 
-_SIGNBOARD_PRESETS = {
+_SIGNBOARD_PRESETS: Dict[str, Dict[str, Any]] = {
     "PHARMACY": {
         "detected_text": "CENTRAL PHARMACY & FREE NLEM MEDICINE COUNTER 4",
         "facility_type": "Hospital Pharmacy & Dispensary",
@@ -621,12 +628,13 @@ async def scan_signboard(request: SignboardScanRequest) -> SignboardScanResponse
             preset_key = candidate
             break
     preset = _SIGNBOARD_PRESETS[preset_key]
-    spoken_text = preset["guidance"].get(lang_short, preset["guidance"]["en"])
+    guidance_map: Dict[str, str] = preset["guidance"]
+    spoken_text = str(guidance_map.get(lang_short, guidance_map["en"]))
 
     return SignboardScanResponse(
-        detected_text=preset["detected_text"],
-        facility_type=preset["facility_type"],
-        directional_guidance=preset["guidance"]["en"],
+        detected_text=str(preset["detected_text"]),
+        facility_type=str(preset["facility_type"]),
+        directional_guidance=str(guidance_map["en"]),
         spoken_summary=spoken_text,
-        emergency_facility=preset["emergency_facility"],
+        emergency_facility=bool(preset["emergency_facility"]),
     )

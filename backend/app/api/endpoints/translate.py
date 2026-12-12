@@ -1,4 +1,3 @@
-import json
 import time
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, status
@@ -10,17 +9,6 @@ from app.core.gemini_client import generate_clinical_json
 from app.ml.vocabulary import GLOSS_LIST
 
 router = APIRouter()
-
-# Patient Documented Allergies & Contraindications Database
-PATIENT_ALLERGY_REGISTRY: Dict[str, Dict[str, Any]] = {
-    "PAT-9842": {
-        "name": "Rahul Sahoo",
-        "abha_id": "91-4829-1039-4820",
-        "allergies": ["Penicillin", "Amoxicillin", "Ampicillin"],
-        "chronic_conditions": ["Mild Asthma"],
-        "contraindicated_drug_classes": ["Beta-lactam Antibiotics"],
-    }
-}
 
 # Standardized Clinical Ontologies (ICD-10 & SNOMED-CT)
 MEDICAL_ONTOLOGY_MAP: Dict[str, Dict[str, str]] = {
@@ -162,8 +150,8 @@ def _check_allergy_contraindications(patient_id: Optional[str], doctor_drug: Opt
     if not patient_id or not doctor_drug:
         return None
 
-    from app.api.endpoints.consultation import get_patient_profile_by_id
-    patient_rec = get_patient_profile_by_id(patient_id) or PATIENT_ALLERGY_REGISTRY.get(patient_id)
+    from app.api.endpoints.consultation import resolve_patient_profile
+    patient_rec = resolve_patient_profile(patient_id)
     if not patient_rec:
         return None
 
@@ -285,13 +273,13 @@ Respond strictly in JSON format:
     response_model=SynthesizeResponse,
     status_code=status.HTTP_200_OK,
     summary="Synthesize Raw Sign Glosses into Natural Medical Dialogue with Allergy Guard",
-    description="Invokes Gemini 1.5 Context Engine with automated Allergy/Contraindication Guard and ICD-10 Coding.",
+    description="Invokes Gemini Context Engine with automated Allergy/Contraindication Guard and ICD-10 Coding.",
 )
 async def synthesize_sentence(request: SynthesizeRequest) -> SynthesizeResponse:
     ontology = _get_clinical_ontology(request.tokens)
     safety_alert = _check_allergy_contraindications(request.patient_id, request.doctor_prescribed_drug)
 
-    # 1. Try Gemini 1.5 Flash
+    # 1. Try Gemini Flash
     gemini_result = _synthesize_with_gemini(request.tokens, request.target_language, request.medical_context or "emergency_room")
     if gemini_result and "natural_sentence" in gemini_result:
         return SynthesizeResponse(
@@ -687,8 +675,8 @@ async def generate_fhir_encounter(request: FHIREncounterRequest) -> Dict[str, An
     encounter_id = f"ENC-ABDM-{int(time.time())}"
     condition_id = f"COND-ABDM-{int(time.time())}"
 
-    from app.api.endpoints.consultation import get_patient_profile_by_id
-    patient_rec = get_patient_profile_by_id(request.patient_id) or PATIENT_ALLERGY_REGISTRY.get(request.patient_id)
+    from app.api.endpoints.consultation import resolve_patient_profile
+    patient_rec = resolve_patient_profile(request.patient_id)
     patient_display = patient_rec["name"] if patient_rec else "Patient"
     abha_val = patient_rec["abha_id"] if patient_rec else request.abha_id
 

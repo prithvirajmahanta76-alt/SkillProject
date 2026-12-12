@@ -47,15 +47,15 @@ flowchart LR
     subgraph Backend ["FastAPI Intelligent Backend"]
         direction TB
         GESTURE_ENGINE["ISL Gesture Classifier<br/>25 Core Signs, under 30ms"]
-        GEMINI_LLM["Gemini 1.5 Context & Grammar Engine"]
+        GEMINI_LLM["Gemini 2.5 Flash Context & Grammar Engine"]
         GEMINI_VISION["Gemini Vision Medicine & Sign Reader"]
         SPEECH_SVC["Multilingual STT & TTS Engine"]
         SIGN_SEQ["Sign Tokenizer & Video Sequencer"]
     end
 
-    subgraph Storage ["Cloud & Cache - Firebase"]
-        DB[("Firestore Database")]
-        ASSETS[("ISL Video & 3D Clip Library")]
+    subgraph Storage ["Persistent Local Edge Storage"]
+        DB[("SQLite WAL Database (signbridge.db)")]
+        ASSETS[("21-Joint ISL Avatar & Lexicon")]
     end
 
     CAM --> MP_HANDS & MP_FACE
@@ -159,13 +159,12 @@ backend/
 
 ---
 
-## 5. Database & Cloud Architecture (Firebase / Firestore)
+## 5. Database & Edge Persistence Architecture (SQLite WAL)
 
-### Collection Schemas
-1. `emergency_phrases/`: Pre-loaded 10 high-priority medical phrases with verified regional translations and audio caches.
-2. `isl_dictionary/`: Mapping from word lemmas to video/animation assets (`pain -> /assets/signs/pain.mp4`).
-3. `session_transcripts/`: Live log of the two-way conversation between patient and hospital staff.
-4. `patient_profiles/`: Accessibility profile flags (e.g. `is_blind: true`, `preferred_language: "or"`).
+### Core Tables (`backend/app/data/signbridge.db`)
+1. `patients` & `consultations`: Patient profiles, ABHA IDs, allergies, OPD slips, and clinician SHA-256 signatures.
+2. `user_calibrations`: Persistent per-patient ISL hand prototypes and face baseline calibration offsets.
+3. `abdm_records`, `ambient_notes`, `rehab_sessions`, `civic_grievances`, `disaster_triage`, `emergency_alerts`, `audit_logs`.
 
 ---
 
@@ -173,9 +172,9 @@ backend/
 
 | Component | Primary Engine | Fallback / Offline Engine | Supported Languages |
 | :--- | :--- | :--- | :--- |
-| **Speech-to-Text (STT)** | Google Cloud Speech-to-Text v2 | Web Speech API (`webkitSpeechRecognition`) | `en-IN`, `hi-IN`, `or-IN`, `te-IN` |
-| **Text-to-Speech (TTS)** | Google Cloud Neural2 / Wavenet | Browser `window.speechSynthesis` / Edge-TTS | `en-IN`, `hi-IN`, `or-IN`, `te-IN` |
-| **Grammar Assembly** | Google Gemini 1.5 Flash | Rule-based Dictionary Formatter | 4 languages |
+| **Speech-to-Text (STT)** | Web Speech API (`SpeechRecognition`) | MediaRecorder + `/api/speech/stt` (`Gemini 2.5 Flash`) | `en-IN`, `hi-IN`, `or-IN`, `te-IN` |
+| **Text-to-Speech (TTS)** | Google Translate Neural TTS (`audio/mp3`) | Browser `window.speechSynthesis` | `en-IN`, `hi-IN`, `or-IN`, `te-IN` |
+| **Grammar Assembly** | Google Gemini 2.5 Flash (`google-genai`) | 40-Template Clinical Lexicon Formatter | 4 languages |
 
 ---
 

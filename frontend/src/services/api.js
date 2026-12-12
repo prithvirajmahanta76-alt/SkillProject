@@ -55,13 +55,13 @@ client.interceptors.response.use(
       } catch { /* ignore storage errors */ }
     }
 
-    config.__retryCount = config.__retryCount || 0;
+    config.retryCount = config.retryCount || 0;
     const isTransient = !error.response || (error.response.status >= 502 && error.response.status <= 504);
 
     // Retry transient network errors up to 2 times
-    if (isTransient && config.__retryCount < 2) {
-      config.__retryCount += 1;
-      const delayMs = config.__retryCount * 400;
+    if (isTransient && config.retryCount < 2) {
+      config.retryCount += 1;
+      const delayMs = config.retryCount * 400;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       return client(config);
     }
@@ -453,6 +453,11 @@ export const api = {
 
   getAuthMe: async () => {
     const response = await client.get('/auth/me');
+    return response.data;
+  },
+
+  getAuthConfig: async () => {
+    const response = await client.get('/auth/config');
     return response.data;
   },
 

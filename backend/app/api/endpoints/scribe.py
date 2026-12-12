@@ -3,7 +3,7 @@ import re
 import time
 import uuid
 import hashlib
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
@@ -173,7 +173,7 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
     drugs_to_test = list(request.prescribed_drugs or [])
     if not drugs_to_test:
         for canonical, aliases in CLINICAL_DRUG_ALIASES.items():
-            if any(a in text_low for a in aliases):
+            if any(a in text_lower for a in aliases):
                 drugs_to_test.append(canonical.title())
         if not drugs_to_test:
             drugs_to_test = ["Pantocid 40", "Drotikind-M", "Amoxicillin 500mg"]

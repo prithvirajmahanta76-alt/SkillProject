@@ -2,9 +2,11 @@ from typing import Optional, Dict
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
+from app.api.endpoints.consultation import load_calibrations, save_calibration
+
 router = APIRouter()
 
-# In-memory per-patient calibrated neutral baselines
+# In-memory cache backed by SQLite user_calibrations table
 _CALIBRATED_BASELINES: Dict[str, Dict[str, float]] = {}
 
 
@@ -104,7 +106,7 @@ class CalibrationResponse(BaseModel):
 async def detect_face_gesture(metrics: FaceMetricsRequest) -> FaceActionResponse:
     """Classifies motor intent using calibrated neutral baseline offsets and sensitivity thresholds."""
     pid = metrics.patient_id or "PAT-MOTOR-01"
-    baseline = _CALIBRATED_BASELINES.get(pid)
+    baseline = _CALIBRATED_BASELINES.get(pid) or load_calibrations("face").get(pid)
     adj_pitch = metrics.pitch - (baseline["pitch"] if baseline else 0.0)
     adj_yaw = metrics.yaw - (baseline["yaw"] if baseline else 0.0)
     pitch_thresh = metrics.pitch_threshold if metrics.pitch_threshold is not None else 12.0
@@ -153,11 +155,13 @@ async def detect_face_gesture(metrics: FaceMetricsRequest) -> FaceActionResponse
 )
 async def calibrate_face_baseline(request: CalibrationRequest) -> CalibrationResponse:
     """Stores per-patient resting neutral face baseline for offset-adjusted gesture detection."""
-    _CALIBRATED_BASELINES[request.patient_id] = {
+    baseline_entry = {
         "ear": float(request.baseline_ear),
         "pitch": float(request.baseline_pitch),
         "yaw": float(request.baseline_yaw),
     }
+    _CALIBRATED_BASELINES[request.patient_id] = baseline_entry
+    save_calibration("face", request.patient_id, baseline_entry)
     return CalibrationResponse(
         status="calibrated",
         ear_threshold=round(request.baseline_ear * 0.65, 3),

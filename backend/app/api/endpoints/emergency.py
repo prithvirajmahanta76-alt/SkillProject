@@ -1,4 +1,3 @@
-import json
 import time
 import uuid
 import urllib.parse
@@ -418,7 +417,8 @@ async def evaluate_clinical_triage(request: ClinicalTriageRequest) -> ClinicalTr
     description="Returns the live queue of triggered SOS emergencies for central nursing dashboards.",
 )
 async def get_active_alerts():
+    data = await list_emergency_alerts(limit=50)
     return {
-        "total_active_alerts": len(_ACTIVE_ALERTS_LOG),
-        "alerts": _ACTIVE_ALERTS_LOG,
+        "total_active_alerts": data["total"],
+        "alerts": data["alerts"],
     }

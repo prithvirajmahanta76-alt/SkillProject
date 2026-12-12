@@ -81,6 +81,7 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
 
   return (
     <div
+      className="print-modal-backdrop"
       style={{
         position: 'fixed',
         inset: 0,
@@ -95,6 +96,7 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
       onClick={onClose}
     >
       <div
+        className="print-modal-sheet"
         style={{
           background: 'linear-gradient(135deg, #FAF6EE 0%, #F5ECE0 100%)',
           borderRadius: '24px',
@@ -113,7 +115,7 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Printer size={20} color="#B45309" />
             <h3 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: '#1C1917' }}>
@@ -259,7 +261,7 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
         )}
 
         {/* Modal Action Buttons */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"

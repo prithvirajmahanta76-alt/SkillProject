@@ -24,7 +24,7 @@ import { speakTextAloud } from '../services/audioPlayer';
 /** Dynamic CDN loader for MediaPipe Face Mesh */
 function loadMediaPipeFaceMesh() {
   return new Promise((resolve, reject) => {
-    if (window.__mediapipeFaceMeshLoaded) {
+    if (window.signbridgeMediapipeFaceMeshLoaded) {
       resolve();
       return;
     }
@@ -37,7 +37,7 @@ function loadMediaPipeFaceMesh() {
       cameraScript.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js';
       cameraScript.crossOrigin = 'anonymous';
       cameraScript.onload = () => {
-        window.__mediapipeFaceMeshLoaded = true;
+        window.signbridgeMediapipeFaceMeshLoaded = true;
         resolve();
       };
       cameraScript.onerror = reject;

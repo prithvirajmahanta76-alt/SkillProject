@@ -8,6 +8,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel, Field
 
+from app.api.endpoints.consultation import clear_calibrations, load_calibrations, save_calibration
 from app.core.config import settings
 from app.ml.landmarks import normalize_hand_landmarks
 from app.ml.vocabulary import ISL_25_VOCABULARY, GLOSS_LIST
@@ -22,14 +23,7 @@ _USER_CALIBRATION: Dict[str, List[float]] = {}
 
 def _load_calibration():
     global _USER_CALIBRATION
-    if os.path.exists(_CALIBRATION_PATH):
-        try:
-            with open(_CALIBRATION_PATH, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, dict):
-                    _USER_CALIBRATION = data
-        except Exception:
-            _USER_CALIBRATION = {}
+    _USER_CALIBRATION = load_calibrations("gesture")
 
 
 _load_calibration()
@@ -134,11 +128,12 @@ def _classify_feature_vector(features_2d: np.ndarray, model_data: Optional[Dict[
     vec_norm = float(np.linalg.norm(vec)) + 1e-8
 
     # 1. Check live calibrated hand prototypes via cosine similarity
-    if _USER_CALIBRATION:
+    calibration_map = _USER_CALIBRATION or load_calibrations("gesture")
+    if calibration_map:
         best_cal_sign = None
         best_cal_sim = -1.0
         cal_scores = []
-        for sign_name, cal_vec in _USER_CALIBRATION.items():
+        for sign_name, cal_vec in calibration_map.items():
             c_arr = np.array(cal_vec, dtype=np.float32)
             c_norm = float(np.linalg.norm(c_arr)) + 1e-8
             sim = float(np.dot(vec, c_arr) / (vec_norm * c_norm))
@@ -305,9 +300,9 @@ async def calibrate_sign(request: CalibrationRequest):
     norm_val = float(np.linalg.norm(centroid)) + 1e-8
     centroid = centroid / norm_val
 
-    _USER_CALIBRATION[sign_upper] = [round(float(x), 6) for x in centroid.tolist()]
-    with open(_CALIBRATION_PATH, "w", encoding="utf-8") as f:
-        json.dump(_USER_CALIBRATION, f)
+    cal_vec = [round(float(x), 6) for x in centroid.tolist()]
+    _USER_CALIBRATION[sign_upper] = cal_vec
+    save_calibration("gesture", sign_upper, cal_vec)
 
     return {
         "status": "calibrated",
@@ -320,8 +315,7 @@ async def calibrate_sign(request: CalibrationRequest):
 @router.delete("/calibrate", summary="Clear Live User Gesture Calibration")
 async def reset_calibration():
     _USER_CALIBRATION.clear()
-    if os.path.exists(_CALIBRATION_PATH):
-        os.remove(_CALIBRATION_PATH)
+    clear_calibrations("gesture")
     return {"status": "reset", "calibrated_signs": []}
 
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense, lazy } from 'react';
 import {
   Activity,
   BarChart3,
@@ -393,7 +393,7 @@ export default function App() {
     }
   };
 
-  const fetchImpactReport = async () => {
+  const fetchImpactReport = useCallback(async () => {
     setLoadingImpact(true);
     try {
       const data = await api.getHospitalImpactReport();
@@ -421,7 +421,7 @@ export default function App() {
     } finally {
       setLoadingImpact(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     if (activeTab === 'impact_stats' && !impactData) {
@@ -430,7 +430,7 @@ export default function App() {
       }, 0);
       return () => clearTimeout(timer);
     }
-  }, [activeTab, impactData]);
+  }, [activeTab, impactData, fetchImpactReport]);
 
   // Trigger Gemini Synthesis
   const handleSynthesizeTokens = async (tokensOverride = null) => {
@@ -613,7 +613,9 @@ export default function App() {
   // Live clock state + Sidebar state + Randomized Glass Box Backdrops
   const mainRef = useRef(null);
   const [liveClock, setLiveClock] = useState('');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 960
+  );
 
   useEffect(() => {
     const root = mainRef.current;
@@ -634,7 +636,7 @@ export default function App() {
     const observer = new MutationObserver(() => assignBoxes());
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [activeTab]);
+  }, []);
   useEffect(() => {
     const tick = () => {
       const now = new Date();
@@ -689,7 +691,7 @@ export default function App() {
       )}
 
       {/* Top Clinical Workspace Header */}
-      <header style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-hairline)', padding: '0 20px', height: '58px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, zIndex: 50 }}>
+      <header style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-hairline)', padding: '8px 20px', minHeight: '58px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', flexShrink: 0, zIndex: 50 }}>
         {/* Left: Collapse Toggle + Brand + Active Breadcrumb */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button
@@ -1169,9 +1171,9 @@ export default function App() {
             dob: `${activePatient.age} yrs`,
             gender: 'Verified Patient',
             bloodGroup: activePatient.blood_group || 'O+',
-            phone: '+91 98421-99210',
+            phone: activePatient.phone || '+91 98421-99210',
             allergies: activePatient.allergies?.length ? activePatient.allergies.join(', ') : 'None Documented',
-            emergencyContact: 'Civil Hospital Emergency Desk',
+            emergencyContact: activePatient.emergency_contact || 'Civil Hospital Emergency Desk',
             hospital: 'Govt. Civil Hospital · Outpatient Unit 4',
           }}
         />

@@ -18,6 +18,7 @@ import LiveCameraTracker from './LiveCameraTracker';
 import AnatomicalBodyMap from './AnatomicalBodyMap';
 import AudioWaveVisualizer from './AudioWaveVisualizer';
 import IslSignAvatarCanvas from './IslSignAvatarCanvas';
+import { recordAndTranscribeSpeech } from '../services/audioPlayer';
 
 /**
  * HospitalKiosk
@@ -95,10 +96,23 @@ export default function HospitalKiosk({
     }
   };
 
-  const handleDoctorVoiceInput = () => {
+  const handleDoctorVoiceInput = async () => {
     const SpeechRec = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRec) {
-      handleDoctorToGloss();
+      setIsListeningDoctor(true);
+      try {
+        const spoken = await recordAndTranscribeSpeech(selectedLanguage || 'en-IN', 3500);
+        if (spoken) {
+          setDoctorSpeechInput(spoken);
+          handleDoctorToGloss(spoken);
+        } else {
+          handleDoctorToGloss();
+        }
+      } catch {
+        handleDoctorToGloss();
+      } finally {
+        setIsListeningDoctor(false);
+      }
       return;
     }
     const recognition = new SpeechRec();

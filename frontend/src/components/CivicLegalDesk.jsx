@@ -162,6 +162,7 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Header Banner */}
       <div
+        className="no-print"
         style={{
           background: 'var(--bg-surface)',
           border: '1px solid var(--border-hairline)',
@@ -217,10 +218,11 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
         </div>
       </div>
 
-      {/* Main Grid: 2 Columns */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '20px' }}>
+      {/* Main Grid: Responsive Columns */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '20px' }}>
         {/* Left Column: Vernacular Voice/Text Grievance Intake */}
         <div
+          className="no-print"
           style={{
             background: 'rgba(255, 255, 255, 0.75)',
             backdropFilter: 'blur(20px)',
@@ -495,6 +497,7 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
               {/* Rendered Notice Preview */}
               {generatedNotice && (
                 <div
+                  className="print-notice-sheet"
                   style={{
                     padding: '16px',
                     borderRadius: '14px',
@@ -508,6 +511,8 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
                       ✅ Stamped Notice ID: {generatedNotice.notice_id}
                     </span>
                     <button
+                      type="button"
+                      className="no-print"
                       onClick={() => window.print()}
                       style={{
                         padding: '4px 10px',
@@ -523,6 +528,7 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
                     </button>
                   </div>
                   <pre
+                    className="print-notice-sheet"
                     style={{
                       fontSize: '10px',
                       color: '#1C1917',

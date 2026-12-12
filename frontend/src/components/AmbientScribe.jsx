@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import api from '../services/api';
+import { blobToDataUri } from '../services/audioPlayer';
 
 const DEFAULT_TRANSCRIPT =
   "Doctor: Where is the pain located? Patient: Severe stomach pain since two days with nausea after meals. Doctor: Let's prescribe Pantoprazole 40mg before breakfast and Drotikind-M for spasm. Avoid Amoxicillin due to penicillin allergy.";
@@ -137,6 +138,8 @@ export default function AmbientScribe({
   }, [currentConsultId, selectedConsultId, activePatientId, activePatient?.name]);
 
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
   const audioCtxRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
@@ -200,10 +203,31 @@ export default function AmbientScribe({
 
   const toggleRecording = async () => {
     if (isRecording) {
+      let capturedTranscript = null;
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        const rec = mediaRecorderRef.current;
+        await new Promise((resolve) => {
+          rec.onstop = resolve;
+          rec.stop();
+        });
+        if (recordedChunksRef.current.length > 0) {
+          try {
+            const blob = new Blob(recordedChunksRef.current, { type: rec.mimeType || 'audio/webm' });
+            const b64 = await blobToDataUri(blob);
+            const sttRes = await api.transcribeSTT(b64, 'en-IN');
+            if (sttRes?.transcript) {
+              capturedTranscript = sttRes.transcript;
+              setLiveTranscript(capturedTranscript);
+            }
+          } catch { /* fallback to current transcript */ }
+        }
+        mediaRecorderRef.current = null;
+        recordedChunksRef.current = [];
+      }
       stopAudioCapture();
       setIsRecording(false);
       setSpeechStatus('Capture stopped — running acoustic firewall audit...');
-      await runDynamicAudit();
+      await runDynamicAudit(capturedTranscript);
       setSpeechStatus('Audit completed from spoken transcript');
       return;
     }
@@ -239,7 +263,7 @@ export default function AmbientScribe({
       setSpeechStatus('Mic hardware unavailable — edit transcript below & click Audit.');
     }
 
-    // 2. Browser SpeechRecognition (Live STT)
+    // 2. Browser SpeechRecognition (or cross-browser MediaRecorder -> /api/speech/stt fallback)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
       const recognition = new SpeechRec();
@@ -263,6 +287,19 @@ export default function AmbientScribe({
         recognitionRef.current = recognition;
       } catch {
         // Ignore start errors
+      }
+    } else if (streamRef.current && typeof MediaRecorder !== 'undefined') {
+      try {
+        recordedChunksRef.current = [];
+        const rec = new MediaRecorder(streamRef.current);
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) recordedChunksRef.current.push(ev.data);
+        };
+        rec.start();
+        mediaRecorderRef.current = rec;
+        setSpeechStatus('Recording audio via MediaRecorder (backend Gemini STT on Stop)...');
+      } catch {
+        setSpeechStatus('Browser STT unavailable — edit transcript below & click Audit.');
       }
     }
   };

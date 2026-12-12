@@ -19,6 +19,8 @@ export default function PatientRegistryModal({
   const [disabilityType, setDisabilityType] = useState('Deaf & Speech Impaired (ISL Primary)');
   const [allergiesText, setAllergiesText] = useState('');
   const [conditionsText, setConditionsText] = useState('');
+  const [phone, setPhone] = useState('+91 98421-99210');
+  const [emergencyContact, setEmergencyContact] = useState('Civil Hospital Emergency Desk');
 
   useEffect(() => {
     let mounted = true;
@@ -60,6 +62,8 @@ export default function PatientRegistryModal({
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        phone: phone.trim() || '+91 98421-99210',
+        emergency_contact: emergencyContact.trim() || 'Civil Hospital Emergency Desk',
       });
       if (created && created.id) {
         setPatients((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
@@ -346,6 +350,33 @@ export default function PatientRegistryModal({
                   placeholder="e.g., Type 2 Diabetes, Hypertension"
                   style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--border-strong)', fontSize: '13px' }}
                 />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Patient Phone
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+91 98..."
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--border-strong)', fontSize: '13px' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                    Emergency / Guardian Contact
+                  </label>
+                  <input
+                    type="text"
+                    value={emergencyContact}
+                    onChange={(e) => setEmergencyContact(e.target.value)}
+                    placeholder="Guardian name & phone"
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid var(--border-strong)', fontSize: '13px' }}
+                  />
+                </div>
               </div>
 
               <button

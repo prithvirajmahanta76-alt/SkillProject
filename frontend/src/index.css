@@ -170,3 +170,38 @@ main [style*="var(--bg-surface)"] {
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong) !important;
 }
+
+@media print {
+  header,
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  body,
+  main {
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+  }
+  .print-modal-backdrop {
+    position: static !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+  .print-modal-sheet {
+    box-shadow: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+  }
+  .print-notice-sheet {
+    max-height: none !important;
+    overflow: visible !important;
+    border: 1px solid #D4D0C7 !important;
+    background: #FFFFFF !important;
+  }
+}

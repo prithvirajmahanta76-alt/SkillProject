@@ -16,7 +16,7 @@ import api from '../services/api';
 
 function loadMediaPipePose() {
   return new Promise((resolve, reject) => {
-    if (window.__mediapipePoseLoaded && window.Pose) {
+    if (window.signbridgeMediapipePoseLoaded && window.Pose) {
       resolve();
       return;
     }
@@ -28,7 +28,7 @@ function loadMediaPipePose() {
       camScript.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js';
       camScript.crossOrigin = 'anonymous';
       camScript.onload = () => {
-        window.__mediapipePoseLoaded = true;
+        window.signbridgeMediapipePoseLoaded = true;
         resolve();
       };
       camScript.onerror = reject;

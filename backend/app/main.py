@@ -1,5 +1,4 @@
 import os
-import sys
 import pickle
 from contextlib import asynccontextmanager
 import uvicorn
@@ -74,10 +73,10 @@ def run_startup_diagnostics():
         print(f"{YELLOW}[Security Warning] Production environment detected using default JWT_SECRET. Set JWT_SECRET in .env!{RESET}")
 
     # 4. Regional Neural TTS (edge-tts)
-    try:
-        import edge_tts
+    import importlib.util
+    if importlib.util.find_spec("edge_tts") is not None:
         tts_status = f"{GREEN}ONLINE (Microsoft Neural Voices: Hindi, Telugu, English){RESET}"
-    except ImportError:
+    else:
         tts_status = f"{YELLOW}COMPATIBILITY MODE (Standard Audio Buffer Fallback){RESET}"
 
     print(f"  • {BOLD}SQLite Database:{RESET}       {db_status}")

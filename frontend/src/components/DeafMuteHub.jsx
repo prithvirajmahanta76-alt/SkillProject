@@ -20,10 +20,10 @@ import IslSignAvatarCanvas from './IslSignAvatarCanvas';
  * DeafMuteHub
  * Phase 2: Deaf & Mute Gesture Recognition Hub Component
  * - Golden Cream Glassmorphism Architecture
- * - Categorized Medical ISL Vocabulary Palette (22 Clinical Signs)
+ * - Categorized Medical ISL Vocabulary Palette (25 Classifier-Aligned Clinical Signs)
  * - Live MediaPipe Hands WebSocket Camera + 21-Joint ISL Avatar Player
  * - SOV Grammar Sentence Builder with Reordering & One-Tap Clinical Templates
- * - Gemini 1.5 Natural Language Synthesis & Multilingual Edge-TTS Audio
+ * - Gemini 2.5 Natural Language Synthesis & Multilingual Regional Audio
  */
 export default function DeafMuteHub({
   currentSign = 'PAIN',
@@ -74,45 +74,48 @@ export default function DeafMuteHub({
     setIsPlayingSequence(true);
   };
 
-  // Categorized Medical ISL Dictionary with Gesture Articulation Details
+  // Categorized Medical ISL Dictionary aligned 1:1 with the 25-sign classifier vocabulary
   const VOCABULARY = [
-    // Symptoms & Emergencies
+    // Symptoms & Emergencies (8)
     { sign: 'PAIN', category: 'SYMPTOMS', label: 'Pain / दर्द', icon: '⚡', pose: 'Closed fist vibrating near affected site', urgency: 'high' },
     { sign: 'FEVER', category: 'SYMPTOMS', label: 'Fever / बुखार', icon: '🌡️', pose: 'Back of hand placed against forehead', urgency: 'medium' },
-    { sign: 'BREATHE', category: 'SYMPTOMS', label: 'Breathing Difficulty / सांस', icon: '🫁', pose: 'Both hands clutching upper chest', urgency: 'critical' },
-    { sign: 'CHEST_PAIN', category: 'SYMPTOMS', label: 'Chest Pain / सीने में दर्द', icon: '💔', pose: 'Tight fist clenched over sternum', urgency: 'critical' },
-    { sign: 'DIZZY', category: 'SYMPTOMS', label: 'Dizzy / चक्कर', icon: '💫', pose: 'Index finger circling above temple', urgency: 'medium' },
+    { sign: 'HEADACHE', category: 'SYMPTOMS', label: 'Headache / सिरदर्द', icon: '🤕', pose: 'Fist gently tapping forehead/temple', urgency: 'medium' },
     { sign: 'STOMACH', category: 'SYMPTOMS', label: 'Stomach / पेट', icon: '🩺', pose: 'Flat palm circular motion over abdomen', urgency: 'medium' },
+    { sign: 'CHEST', category: 'SYMPTOMS', label: 'Chest Pain / छाती', icon: '💔', pose: 'Tight fist clenched over sternum', urgency: 'critical' },
+    { sign: 'BREATHE', category: 'SYMPTOMS', label: 'Breathing Difficulty / साँस', icon: '🫁', pose: 'Both hands clutching upper chest', urgency: 'critical' },
+    { sign: 'DIZZY', category: 'SYMPTOMS', label: 'Dizzy / चक्कर', icon: '💫', pose: 'Index finger circling above temple', urgency: 'medium' },
     { sign: 'BLOOD', category: 'SYMPTOMS', label: 'Bleeding / खून', icon: '🩸', pose: 'Fingers fluttering downward from wound', urgency: 'critical' },
 
-    // Clinical Requests
+    // Clinical & Facility Requests (6)
     { sign: 'DOCTOR', category: 'CLINICAL', label: 'Doctor / डॉक्टर', icon: '👨‍⚕️', pose: 'Two fingers tapping radial wrist pulse', urgency: 'medium' },
-    { sign: 'NURSE', category: 'CLINICAL', label: 'Nurse / नर्स', icon: '👩‍⚕️', pose: 'Thumb forming cross on forehead / cap', urgency: 'medium' },
     { sign: 'MEDICINE', category: 'CLINICAL', label: 'Medicine / दवाई', icon: '💊', pose: 'Right middle finger grinding in left palm', urgency: 'medium' },
     { sign: 'INJECTION', category: 'CLINICAL', label: 'Injection / सुई', icon: '💉', pose: 'Index + thumb syringe plunge on arm', urgency: 'medium' },
-    { sign: 'HELP', category: 'CLINICAL', label: 'Emergency Help / मदद', icon: '🆘', pose: 'Thumbs-up resting on flat upward palm', urgency: 'critical' },
+    { sign: 'HOSPITAL', category: 'CLINICAL', label: 'Hospital / अस्पताल', icon: '🏥', pose: 'Open flat fingers tracing cross on arm', urgency: 'medium' },
+    { sign: 'EMERGENCY', category: 'CLINICAL', label: 'Emergency / आपातकालीन', icon: '🚨', pose: 'Thumb + index + pinky urgent shake', urgency: 'critical' },
+    { sign: 'HELP', category: 'CLINICAL', label: 'Help / मदद', icon: '🆘', pose: 'Thumbs-up resting on flat upward palm', urgency: 'critical' },
 
-    // Daily Needs & Comfort
+    // Daily Needs & Comfort (5)
     { sign: 'WATER', category: 'NEEDS', label: 'Water / पानी', icon: '💧', pose: 'W-handshape index tapping chin thrice', urgency: 'low' },
     { sign: 'FOOD', category: 'NEEDS', label: 'Food / खाना', icon: '🍲', pose: 'Flattened O-hand tapping lips twice', urgency: 'low' },
-    { sign: 'RESTROOM', category: 'NEEDS', label: 'Restroom / शौचालय', icon: '🚻', pose: 'T-handshape shaking side to side', urgency: 'low' },
+    { sign: 'URINE', category: 'NEEDS', label: 'Restroom / Urine / पेशाब', icon: '🚻', pose: 'Pinky extension tapped near hip', urgency: 'low' },
     { sign: 'WHEELCHAIR', category: 'NEEDS', label: 'Wheelchair / व्हीलचेयर', icon: '🧑‍🦼', pose: 'Hands circling like wheelchair wheels', urgency: 'low' },
-    { sign: 'BLANKET', category: 'NEEDS', label: 'Cold / Blanket / कंबल', icon: '🥶', pose: 'Fists shivering with crossed arms', urgency: 'low' },
+    { sign: 'FAMILY', category: 'NEEDS', label: 'Family / परिवार', icon: '👨‍👩‍👧', pose: 'Both open hands circling together', urgency: 'low' },
 
-    // Responses & Navigation
-    { sign: 'YES', category: 'RESPONSES', label: 'Yes / हाँ', icon: '👍', pose: 'S-fist nodding vertically like head', urgency: 'low' },
+    // Responses & Navigation (6)
+    { sign: 'YES', category: 'RESPONSES', label: 'Yes / हाँ', icon: '👍', pose: 'Index fist nodding vertically like head', urgency: 'low' },
     { sign: 'NO', category: 'RESPONSES', label: 'No / नहीं', icon: '👎', pose: 'Index + middle snap onto thumb', urgency: 'low' },
     { sign: 'PLEASE', category: 'RESPONSES', label: 'Please / कृपया', icon: '🙏', pose: 'Flat palm circular rub over chest', urgency: 'low' },
-    { sign: 'WHERE', category: 'RESPONSES', label: 'Where / कहाँ', icon: '❓', pose: 'Palms upward waving horizontally', urgency: 'low' },
     { sign: 'THANK_YOU', category: 'RESPONSES', label: 'Thank You / धन्यवाद', icon: '🤝', pose: 'Flat hand moving forward from chin', urgency: 'low' },
+    { sign: 'STOP', category: 'RESPONSES', label: 'Stop / रुकिए', icon: '✋', pose: 'Open palm raised upright firmly', urgency: 'medium' },
+    { sign: 'WAIT', category: 'RESPONSES', label: 'Wait / इंतजार करें', icon: '⏳', pose: 'Fingers wiggling gently in front', urgency: 'low' },
   ];
 
   const CATEGORIES = [
-    { id: 'ALL', label: 'All Signs (22)' },
-    { id: 'SYMPTOMS', label: 'Symptoms & Pain (7)' },
-    { id: 'CLINICAL', label: 'Clinical Requests (5)' },
+    { id: 'ALL', label: 'All Signs (25)' },
+    { id: 'SYMPTOMS', label: 'Symptoms & Pain (8)' },
+    { id: 'CLINICAL', label: 'Clinical Requests (6)' },
     { id: 'NEEDS', label: 'Patient Needs (5)' },
-    { id: 'RESPONSES', label: 'Responses & Query (5)' },
+    { id: 'RESPONSES', label: 'Responses & Actions (6)' },
   ];
 
   // 1-Tap Rapid Clinical Sentence Templates
@@ -120,7 +123,7 @@ export default function DeafMuteHub({
     { label: 'Severe Stomach Pain', tokens: ['I', 'STOMACH', 'PAIN'] },
     { label: 'Cannot Breathe / Urgent', tokens: ['I', 'BREATHE', 'HELP'] },
     { label: 'Need Regular Pills', tokens: ['I', 'MEDICINE', 'PLEASE'] },
-    { label: 'Need Restroom Assist', tokens: ['HELP', 'RESTROOM', 'WHEELCHAIR'] },
+    { label: 'Need Wheelchair & Restroom', tokens: ['HELP', 'URINE', 'WHEELCHAIR'] },
   ];
 
   const filteredVocab = selectedCategory === 'ALL'
@@ -635,7 +638,7 @@ export default function DeafMuteHub({
             }}
           >
             <Sparkles size={18} />
-            {isTranslating ? 'Synthesizing with Gemini 1.5 Medical Bridge...' : '⚡ Synthesize Clinical Sentence'}
+            {isTranslating ? 'Synthesizing with Gemini 2.5 Clinical Bridge...' : '⚡ Synthesize Clinical Sentence'}
           </button>
 
           {translatedResult && (

@@ -116,8 +116,50 @@ export const stopAudioPlayback = () => {
   }
 };
 
+export const blobToDataUri = (blob) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+
+/**
+ * Records a short microphone clip via MediaRecorder and transcribes it using /api/speech/stt.
+ * Provides cross-browser fallback when Web Speech API SpeechRecognition is unavailable.
+ */
+export const recordAndTranscribeSpeech = async (language = 'en-IN', durationMs = 3500) => {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    return null;
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const chunks = [];
+  const recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+
+  try {
+    await new Promise((resolve) => {
+      recorder.onstop = resolve;
+      recorder.start();
+      setTimeout(() => {
+        if (recorder.state !== 'inactive') recorder.stop();
+      }, durationMs);
+    });
+    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+    const dataUri = await blobToDataUri(blob);
+    const res = await api.transcribeSTT(dataUri, language);
+    return res?.transcript || null;
+  } finally {
+    stream.getTracks().forEach((t) => t.stop());
+  }
+};
+
 export default {
   playBase64Audio,
   speakTextAloud,
   stopAudioPlayback,
+  blobToDataUri,
+  recordAndTranscribeSpeech,
 };

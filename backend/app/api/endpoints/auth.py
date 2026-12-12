@@ -74,6 +74,14 @@ async def login_role(request: LoginRequest) -> LoginResponse:
     )
 
 
+@router.get("/config", summary="Inspect Auth Environment Flags")
+async def get_auth_config():
+    return {
+        "environment": settings.ENVIRONMENT,
+        "show_demo_pins": settings.ENVIRONMENT.lower() != "production",
+    }
+
+
 @router.get("/me", summary="Inspect Current Authenticated Session")
 async def get_current_actor(actor: dict = Depends(require_role("kiosk", "nurse", "clinician", "admin"))):
     return {

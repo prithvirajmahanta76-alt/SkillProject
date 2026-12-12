@@ -2,8 +2,8 @@ import math
 import time
 import json
 import uuid
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, status
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from app.api.endpoints.consultation import get_db_connection
 
@@ -67,7 +67,7 @@ def _calculate_angle_3d(a: Landmark3D, b: Landmark3D, c: Landmark3D) -> float:
     return round(math.degrees(angle_rad), 1)
 
 
-CLINICAL_EXERCISES = [
+CLINICAL_EXERCISES: List[Dict[str, Any]] = [
     {
         "id": "SHOULDER_ABDUCTION_RIGHT",
         "name": "Right Shoulder Abduction (Stroke Mobility)",
@@ -115,14 +115,15 @@ async def list_exercises():
 )
 async def evaluate_pose(request: PoseEvaluationRequest):
     exercise = next((e for e in CLINICAL_EXERCISES if e["id"] == request.exercise_id), CLINICAL_EXERCISES[0])
-    target = request.target_angle or exercise["target_angle"]
+    target = float(request.target_angle or exercise["target_angle"])
 
     measured_angle = 82.5
     compensatory_flags = []
 
     # If real landmarks are supplied, calculate actual 3D biomechanical angle
     if request.landmarks and len(request.landmarks) >= 33:
-        p_idx = exercise["points"]
+        raw_points = exercise["points"]
+        p_idx: List[int] = [int(i) for i in raw_points]
         pt_a = request.landmarks[p_idx[0]]
         pt_b = request.landmarks[p_idx[1]]
         pt_c = request.landmarks[p_idx[2]]

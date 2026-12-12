@@ -1,8 +1,7 @@
 import time
-import json
 import uuid
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, HTTPException, status
+from typing import Optional
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from app.api.endpoints.consultation import get_db_connection
 

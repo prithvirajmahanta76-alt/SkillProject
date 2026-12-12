@@ -30,7 +30,7 @@ function normalizeLandmarks(landmarks) {
 /** Load MediaPipe Hands CDN scripts dynamically */
 function loadMediaPipeHands() {
   return new Promise((resolve, reject) => {
-    if (window.__mediapipeHandsLoaded) { resolve(); return; }
+    if (window.signbridgeMediapipeHandsLoaded) { resolve(); return; }
 
     const holistic = document.createElement('script');
     holistic.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js';
@@ -40,7 +40,7 @@ function loadMediaPipeHands() {
       camera.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js';
       camera.crossOrigin = 'anonymous';
       camera.onload = () => {
-        window.__mediapipeHandsLoaded = true;
+        window.signbridgeMediapipeHandsLoaded = true;
         resolve();
       };
       camera.onerror = reject;
