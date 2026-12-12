@@ -177,14 +177,17 @@ async def ready_check():
     """Readiness probe for Kubernetes & Docker orchestration."""
     # Check DB accessibility
     db_ok = False
+    conn = None
     try:
         from app.api.endpoints.consultation import get_db_connection
         conn = get_db_connection()
         conn.execute("SELECT 1")
-        conn.close()
         db_ok = True
     except Exception:
         db_ok = False
+    finally:
+        if conn is not None:
+            conn.close()
 
     return {
         "status": "ready" if db_ok else "degraded",

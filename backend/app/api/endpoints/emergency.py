@@ -13,37 +13,39 @@ router = APIRouter()
 
 def _ensure_emergency_table():
     conn = get_db_connection()
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS emergency_alerts (
-            sos_id TEXT PRIMARY KEY,
-            patient_id TEXT,
-            patient_name TEXT,
-            emergency_type TEXT NOT NULL,
-            triage_esi_level TEXT NOT NULL,
-            location TEXT NOT NULL,
-            maps_url TEXT NOT NULL,
-            timestamp_iso TEXT NOT NULL
-        )
-    """)
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS emergency_alerts (
+                sos_id TEXT PRIMARY KEY,
+                patient_id TEXT,
+                patient_name TEXT,
+                emergency_type TEXT NOT NULL,
+                triage_esi_level TEXT NOT NULL,
+                location TEXT NOT NULL,
+                maps_url TEXT NOT NULL,
+                timestamp_iso TEXT NOT NULL
+            )
+        """)
+        conn.commit()
+    finally:
+        conn.close()
 
 
 class EmergencyPhrase(BaseModel):
-    id: str = Field(..., example="sos_ambulance")
-    code: str = Field(..., example="AMBULANCE")
-    title: str = Field(..., example="Call Ambulance")
-    severity: str = Field(..., description="'critical', 'high', 'urgent'", example="critical")
-    icon: str = Field(..., example="Ambulance")
-    english: str = Field(..., example="Please call an ambulance immediately!")
-    hindi: str = Field(..., example="कृपया तुरंत एम्बुलेंस बुलाएं!")
-    odia: str = Field(..., example="ଦୟାକରି ତୁରନ୍ତ ଆମ୍ବୁଲାନ୍ସ ଡାକନ୍ତୁ!")
-    telugu: str = Field(..., example="దయచేసి వెంటనే అంబులెన్స్ పిలవండి!")
-    audio_asset: str = Field(..., example="/assets/audio/sos_ambulance.mp3")
+    id: str = Field(..., json_schema_extra={"example": "sos_ambulance"})
+    code: str = Field(..., json_schema_extra={"example": "AMBULANCE"})
+    title: str = Field(..., json_schema_extra={"example": "Call Ambulance"})
+    severity: str = Field(..., description="'critical', 'high', 'urgent'", json_schema_extra={"example": "critical"})
+    icon: str = Field(..., json_schema_extra={"example": "Ambulance"})
+    english: str = Field(..., json_schema_extra={"example": "Please call an ambulance immediately!"})
+    hindi: str = Field(..., json_schema_extra={"example": "कृपया तुरंत एम्बुलेंस बुलाएं!"})
+    odia: str = Field(..., json_schema_extra={"example": "ଦୟାକରି ତୁରନ୍ତ ଆମ୍ବୁଲାନ୍ସ ଡାକନ୍ତୁ!"})
+    telugu: str = Field(..., json_schema_extra={"example": "దయచేసి వెంటనే అంబులెన్స్ పిలవండి!"})
+    audio_asset: str = Field(..., json_schema_extra={"example": "/assets/audio/sos_ambulance.mp3"})
 
 
 class EmergencyPhrasesResponse(BaseModel):
-    count: int = Field(..., example=8)
+    count: int = Field(..., json_schema_extra={"example": 8})
     phrases: List[EmergencyPhrase]
 
 
@@ -51,33 +53,33 @@ class SOSTriggerRequest(BaseModel):
     emergency_type: str = Field(
         ...,
         description="Type of emergency: 'AMBULANCE', 'SEVERE_PAIN', 'DOCTOR_NEEDED', 'FALL_DETECTED', 'CANNOT_BREATHE'",
-        example="SEVERE_PAIN",
+        json_schema_extra={"example": "SEVERE_PAIN"},
     )
-    patient_id: Optional[str] = Field(default="PAT-9842", example="PAT-9842")
-    patient_name: Optional[str] = Field(default="Rahul Sahoo", example="Rahul Sahoo")
-    abha_id: Optional[str] = Field(default="91-4829-1039-4820", example="91-4829-1039-4820")
+    patient_id: Optional[str] = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    patient_name: Optional[str] = Field(default="Rahul Sahoo", json_schema_extra={"example": "Rahul Sahoo"})
+    abha_id: Optional[str] = Field(default="91-4829-1039-4820", json_schema_extra={"example": "91-4829-1039-4820"})
     location_tag: Optional[str] = Field(
         default="Ward 3, Bed 14",
         description="Bed number, ward name, or hospital wing",
-        example="Ward 3, Bed 14",
+        json_schema_extra={"example": "Ward 3, Bed 14"},
     )
-    latitude: Optional[float] = Field(default=20.2961, description="GPS Latitude", example=20.2961)
-    longitude: Optional[float] = Field(default=85.8245, description="GPS Longitude", example=85.8245)
-    preferred_language: str = Field(default="hi-IN", example="hi-IN")
+    latitude: Optional[float] = Field(default=20.2961, description="GPS Latitude", json_schema_extra={"example": 20.2961})
+    longitude: Optional[float] = Field(default=85.8245, description="GPS Longitude", json_schema_extra={"example": 85.8245})
+    preferred_language: str = Field(default="hi-IN", json_schema_extra={"example": "hi-IN"})
 
 
 class SOSTriggerResponse(BaseModel):
-    sos_id: str = Field(..., example="SOS-20261108-0042")
-    status: str = Field(..., example="DISPATCHED")
-    timestamp_iso: str = Field(..., example="2026-11-08T10:00:00Z")
-    emergency_type: str = Field(..., example="SEVERE_PAIN")
-    triage_esi_level: str = Field(..., example="ESI Level 1 (Resuscitation)")
-    strobe_visual_alert: bool = Field(..., example=True)
-    google_maps_url: str = Field(..., example="https://www.google.com/maps?q=20.2961,85.8245")
+    sos_id: str = Field(..., json_schema_extra={"example": "SOS-20261108-0042"})
+    status: str = Field(..., json_schema_extra={"example": "DISPATCHED"})
+    timestamp_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
+    emergency_type: str = Field(..., json_schema_extra={"example": "SEVERE_PAIN"})
+    triage_esi_level: str = Field(..., json_schema_extra={"example": "ESI Level 1 (Resuscitation)"})
+    strobe_visual_alert: bool = Field(..., json_schema_extra={"example": True})
+    google_maps_url: str = Field(..., json_schema_extra={"example": "https://www.google.com/maps?q=20.2961,85.8245"})
     whatsapp_dispatch_link: str = Field(
         ...,
         description="Clickable instant WhatsApp notification payload",
-        example="https://api.whatsapp.com/send?text=...",
+        json_schema_extra={"example": "https://api.whatsapp.com/send?text=..."},
     )
     regional_audio_broadcast: Dict[str, str] = Field(
         ...,
@@ -85,11 +87,11 @@ class SOSTriggerResponse(BaseModel):
     )
     dispatch_notifications: Dict[str, str] = Field(
         ...,
-        example={
+        json_schema_extra={"example": {
             "nursing_station": "SENT",
             "duty_doctor_sms": "SENT",
             "guardian_whatsapp": "SENT",
-        },
+        }},
     )
 
 
@@ -201,6 +203,7 @@ async def trigger_sos(request: SOSTriggerRequest) -> SOSTriggerResponse:
     encoded_msg = urllib.parse.quote(message_text)
     whatsapp_url = f"https://api.whatsapp.com/send?text={encoded_msg}"
 
+    conn = None
     try:
         conn = get_db_connection()
         conn.execute(
@@ -212,9 +215,12 @@ async def trigger_sos(request: SOSTriggerRequest) -> SOSTriggerResponse:
             (sos_id, request.patient_id or "PAT-9842", p_name, request.emergency_type, esi_level, location, maps_url, now_iso),
         )
         conn.commit()
-        conn.close()
     except Exception:
-        pass
+        if conn is not None:
+            conn.rollback()
+    finally:
+        if conn is not None:
+            conn.close()
 
     return SOSTriggerResponse(
         sos_id=sos_id,
@@ -243,11 +249,13 @@ async def trigger_sos(request: SOSTriggerRequest) -> SOSTriggerResponse:
 async def list_emergency_alerts(limit: int = 20):
     _ensure_emergency_table()
     conn = get_db_connection()
-    rows = conn.execute(
-        "SELECT sos_id, patient_id, patient_name, emergency_type, triage_esi_level, location, maps_url, timestamp_iso FROM emergency_alerts ORDER BY timestamp_iso DESC LIMIT ?",
-        (min(max(limit, 1), 100),),
-    ).fetchall()
-    conn.close()
+    try:
+        rows = conn.execute(
+            "SELECT sos_id, patient_id, patient_name, emergency_type, triage_esi_level, location, maps_url, timestamp_iso FROM emergency_alerts ORDER BY timestamp_iso DESC LIMIT ?",
+            (min(max(limit, 1), 100),),
+        ).fetchall()
+    finally:
+        conn.close()
     return {
         "total": len(rows),
         "alerts": [
@@ -267,33 +275,33 @@ async def list_emergency_alerts(limit: int = 20):
 
 
 class PatientVitalsInput(BaseModel):
-    heart_rate_bpm: Optional[int] = Field(default=None, example=128)
-    spo2_percent: Optional[int] = Field(default=None, example=89)
-    systolic_bp: Optional[int] = Field(default=None, example=85)
-    pain_score: Optional[int] = Field(default=8, ge=0, le=10, example=8)
-    distress_facial_blinks: Optional[int] = Field(default=3, example=3)
+    heart_rate_bpm: Optional[int] = Field(default=None, json_schema_extra={"example": 128})
+    spo2_percent: Optional[int] = Field(default=None, json_schema_extra={"example": 89})
+    systolic_bp: Optional[int] = Field(default=None, json_schema_extra={"example": 85})
+    pain_score: Optional[int] = Field(default=8, ge=0, le=10, json_schema_extra={"example": 8})
+    distress_facial_blinks: Optional[int] = Field(default=3, json_schema_extra={"example": 3})
 
 
 class ClinicalTriageRequest(BaseModel):
-    patient_id: Optional[str] = Field(default="PAT-9842", example="PAT-9842")
-    patient_name: Optional[str] = Field(default="Rahul Sahoo", example="Rahul Sahoo")
-    isl_tokens: List[str] = Field(default=["I", "CANNOT", "BREATHE"], example=["I", "CANNOT", "BREATHE"])
-    reported_symptoms: Optional[str] = Field(default="Sudden acute breathlessness and chest tightness", example="Sudden acute breathlessness")
+    patient_id: Optional[str] = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    patient_name: Optional[str] = Field(default="Rahul Sahoo", json_schema_extra={"example": "Rahul Sahoo"})
+    isl_tokens: List[str] = Field(default=["I", "CANNOT", "BREATHE"], json_schema_extra={"example": ["I", "CANNOT", "BREATHE"]})
+    reported_symptoms: Optional[str] = Field(default="Sudden acute breathlessness and chest tightness", json_schema_extra={"example": "Sudden acute breathlessness"})
     vitals: Optional[PatientVitalsInput] = Field(default_factory=PatientVitalsInput)
 
 
 class ClinicalTriageResponse(BaseModel):
-    patient_id: str = Field(..., example="PAT-9842")
-    patient_name: str = Field(..., example="Rahul Sahoo")
-    esi_level: int = Field(..., example=1)
-    esi_title: str = Field(..., example="ESI Level 1 (Immediate Resuscitation)")
-    triage_color: str = Field(..., example="RED")
-    is_life_threatening: bool = Field(..., example=True)
-    target_department: str = Field(..., example="Trauma & Resuscitation ICU")
-    clinical_rationale: str = Field(..., example="SpO2 < 90% and respiratory distress tokens indicate impending failure.")
-    recommended_action: str = Field(..., example="Immediate high-flow oxygen, call crash team.")
-    provisional_icd10: str = Field(..., example="R06.02 (Shortness of breath)")
-    timestamp_iso: str = Field(..., example="2026-11-08T10:00:00Z")
+    patient_id: str = Field(..., json_schema_extra={"example": "PAT-9842"})
+    patient_name: str = Field(..., json_schema_extra={"example": "Rahul Sahoo"})
+    esi_level: int = Field(..., json_schema_extra={"example": 1})
+    esi_title: str = Field(..., json_schema_extra={"example": "ESI Level 1 (Immediate Resuscitation)"})
+    triage_color: str = Field(..., json_schema_extra={"example": "RED"})
+    is_life_threatening: bool = Field(..., json_schema_extra={"example": True})
+    target_department: str = Field(..., json_schema_extra={"example": "Trauma & Resuscitation ICU"})
+    clinical_rationale: str = Field(..., json_schema_extra={"example": "SpO2 < 90% and respiratory distress tokens indicate impending failure."})
+    recommended_action: str = Field(..., json_schema_extra={"example": "Immediate high-flow oxygen, call crash team."})
+    provisional_icd10: str = Field(..., json_schema_extra={"example": "R06.02 (Shortness of breath)"})
+    timestamp_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
 
 
 @router.post(

@@ -12,6 +12,31 @@ def anyio_backend():
     return "asyncio"
 
 
+@pytest.fixture(autouse=True, scope="session")
+def isolated_test_storage(tmp_path_factory):
+    """Isolates SQLite DB and gesture calibration so tests bootstrap cleanly without mutating live files."""
+    import app.api.endpoints.consultation as consultation_ep
+    import app.api.endpoints.gesture as gesture_ep
+
+    tmp_dir = tmp_path_factory.mktemp("signbridge_test_env")
+    orig_db_path = consultation_ep.DB_PATH
+    orig_wal_flag = consultation_ep._WAL_CONFIGURED
+    orig_cal_path = gesture_ep._CALIBRATION_PATH
+
+    consultation_ep.DB_PATH = str(tmp_dir / "test_signbridge.db")
+    consultation_ep._WAL_CONFIGURED = False
+    gesture_ep._CALIBRATION_PATH = str(tmp_dir / "test_calibration.json")
+    gesture_ep._USER_CALIBRATION.clear()
+
+    consultation_ep.init_db()
+    yield
+
+    consultation_ep.DB_PATH = orig_db_path
+    consultation_ep._WAL_CONFIGURED = orig_wal_flag
+    gesture_ep._CALIBRATION_PATH = orig_cal_path
+    gesture_ep._USER_CALIBRATION.clear()
+
+
 def _run(coro):
     return asyncio.run(coro)
 
@@ -550,3 +575,29 @@ def test_gemini_client_json_parser_and_pruned_model():
     m = get_model()
     assert len(m["classes"]) == 25
     assert m["model"].ccp_alpha > 0
+
+
+def test_vision_signboard_localized_presets():
+    r_pharm = _run(
+        _req(
+            "POST",
+            "/api/vision/scan-signboard",
+            json={"image_base64": "signboard_preset_PHARMACY", "preferred_language": "hi"},
+        )
+    )
+    assert r_pharm.status_code == 200
+    d_pharm = r_pharm.json()
+    assert "PHARMACY" in d_pharm["detected_text"]
+    assert d_pharm["emergency_facility"] is False
+    assert "फार्मेसी" in d_pharm["spoken_summary"]
+
+    r_rest = _run(
+        _req(
+            "POST",
+            "/api/vision/scan-signboard",
+            json={"image_base64": "signboard_preset_RESTROOM", "preferred_language": "or"},
+        )
+    )
+    assert r_rest.status_code == 200
+    assert "RESTROOM" in r_rest.json()["detected_text"]
+    assert r_rest.json()["emergency_facility"] is False

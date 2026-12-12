@@ -243,11 +243,11 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
   const loadHistory = useCallback(async () => {
     try {
       const res = await api.getRehabHistory(activePatientId);
-      if (Array.isArray(res) && res.length > 0) {
-        setSessionHistory(res);
+      if (Array.isArray(res)) {
+        setSessionHistory(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []));
       }
     } catch {
-      // Fallback
+      setSessionHistory(activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []);
     }
   }, [activePatientId]);
 
@@ -255,8 +255,14 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
   useEffect(() => {
     let active = true;
     api.getRehabHistory(activePatientId)
-      .then((res) => { if (active && Array.isArray(res) && res.length > 0) setSessionHistory(res); })
-      .catch(() => {});
+      .then((res) => {
+        if (active && Array.isArray(res)) {
+          setSessionHistory(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []));
+        }
+      })
+      .catch(() => {
+        if (active) setSessionHistory(activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []);
+      });
     return () => { active = false; };
   }, [activePatientId]);
 

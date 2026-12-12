@@ -1,5 +1,6 @@
 import time
 import json
+import uuid
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
@@ -9,14 +10,14 @@ router = APIRouter()
 
 
 class StartTriageEvaluateRequest(BaseModel):
-    casualty_tag: str = Field(default="Casualty #108", example="Casualty #108")
-    can_walk: bool = Field(default=False, example=False)
-    spontaneous_breathing: bool = Field(default=True, example=True)
-    respiratory_rate: int = Field(default=34, example=34)  # > 30 is Immediate Red
-    radial_pulse_present: bool = Field(default=False, example=False)  # Absent or refill > 2s -> Red
-    follows_simple_commands: bool = Field(default=False, example=False)  # Unable -> Red, Able -> Yellow
-    location_mesh_node: str = Field(default="Mesh Node B (North Wing)", example="Mesh Node B (North Wing)")
-    acoustic_whistle_detected: bool = Field(default=True, example=True)
+    casualty_tag: str = Field(default="Casualty #108", json_schema_extra={"example": "Casualty #108"})
+    can_walk: bool = Field(default=False, json_schema_extra={"example": False})
+    spontaneous_breathing: bool = Field(default=True, json_schema_extra={"example": True})
+    respiratory_rate: int = Field(default=34, json_schema_extra={"example": 34})  # > 30 is Immediate Red
+    radial_pulse_present: bool = Field(default=False, json_schema_extra={"example": False})  # Absent or refill > 2s -> Red
+    follows_simple_commands: bool = Field(default=False, json_schema_extra={"example": False})  # Unable -> Red, Able -> Yellow
+    location_mesh_node: str = Field(default="Mesh Node B (North Wing)", json_schema_extra={"example": "Mesh Node B (North Wing)"})
+    acoustic_whistle_detected: bool = Field(default=True, json_schema_extra={"example": True})
 
 
 class StartTriageResponse(BaseModel):
@@ -31,9 +32,9 @@ class StartTriageResponse(BaseModel):
 
 
 class AcousticDetectRequest(BaseModel):
-    peak_frequency_hz: float = Field(default=3150.0, example=3150.0)
-    amplitude_db: float = Field(default=-18.5, example=-18.5)
-    rhythmic_interval_ms: Optional[int] = Field(default=450, example=450)
+    peak_frequency_hz: float = Field(default=3150.0, json_schema_extra={"example": 3150.0})
+    amplitude_db: float = Field(default=-18.5, json_schema_extra={"example": -18.5})
+    rhythmic_interval_ms: Optional[int] = Field(default=450, json_schema_extra={"example": 450})
 
 
 class AcousticDetectResponse(BaseModel):
@@ -81,9 +82,10 @@ async def evaluate_start_triage(request: StartTriageEvaluateRequest):
         action = "Splint fractures, dress wounds, transport within 2-4 hours to regional trauma center."
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    record_id = f"TS-{int(time.time())}"
+    record_id = f"TS-{int(time.time())}-{uuid.uuid4().hex[:6].upper()}"
 
     # Save to SQLite
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -105,9 +107,13 @@ async def evaluate_start_triage(request: StartTriageEvaluateRequest):
             now_iso,
         ))
         conn.commit()
-        conn.close()
     except Exception as exc:
+        if conn is not None:
+            conn.rollback()
         print(f"[DisasterTriage DB Error] {exc}")
+    finally:
+        if conn is not None:
+            conn.close()
 
     vital_str = f"RR: {request.respiratory_rate}/min | Radial Pulse: {'Normal' if request.radial_pulse_present else 'Absent/Delayed'} | Commands: {'Follows' if request.follows_simple_commands else 'Altered'}"
 

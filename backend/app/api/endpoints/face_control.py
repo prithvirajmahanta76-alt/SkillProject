@@ -12,39 +12,39 @@ class FaceMetricsRequest(BaseModel):
     ear: float = Field(
         ...,
         description="Eye Aspect Ratio (EAR). Typical open eye ~0.30, closed eye < 0.20",
-        example=0.18,
+        json_schema_extra={"example": 0.18},
     )
     pitch: float = Field(
         ...,
         description="Head vertical pitch angle in degrees (+up, -down)",
-        example=-18.5,
+        json_schema_extra={"example": -18.5},
     )
     yaw: float = Field(
         ...,
         description="Head horizontal yaw angle in degrees (+right, -left)",
-        example=2.1,
+        json_schema_extra={"example": 2.1},
     )
-    roll: Optional[float] = Field(default=0.0, description="Head roll tilt angle in degrees", example=0.5)
+    roll: Optional[float] = Field(default=0.0, description="Head roll tilt angle in degrees", json_schema_extra={"example": 0.5})
     blink_duration_ms: Optional[float] = Field(
         default=0.0,
         description="Duration eyes have been continuously below EAR threshold in ms",
-        example=650.0,
+        json_schema_extra={"example": 650.0},
     )
     consecutive_blinks: Optional[int] = Field(
         default=0,
         description="Count of rapid deliberate blinks detected within 1.5s window",
-        example=2,
+        json_schema_extra={"example": 2},
     )
-    patient_id: Optional[str] = Field(default="PAT-MOTOR-01", example="PAT-MOTOR-01")
+    patient_id: Optional[str] = Field(default="PAT-MOTOR-01", json_schema_extra={"example": "PAT-MOTOR-01"})
     pitch_threshold: Optional[float] = Field(
         default=12.0,
         description="Pitch angle threshold in degrees for head nod detection",
-        example=12.0,
+        json_schema_extra={"example": 12.0},
     )
     yaw_threshold: Optional[float] = Field(
         default=15.0,
         description="Yaw angle threshold in degrees for head shake detection",
-        example=15.0,
+        json_schema_extra={"example": 15.0},
     )
 
     model_config = {
@@ -65,33 +65,33 @@ class FaceActionResponse(BaseModel):
     action: str = Field(
         ...,
         description="Detected control action: 'YES_CONFIRM', 'NO_CANCEL', 'DOUBLE_BLINK_EMERGENCY', 'IDLE'",
-        example="YES_CONFIRM",
+        json_schema_extra={"example": "YES_CONFIRM"},
     )
-    confidence: float = Field(..., example=0.92)
-    emergency_alarm: bool = Field(..., description="True if emergency trigger sequence detected", example=False)
+    confidence: float = Field(..., json_schema_extra={"example": 0.92})
+    emergency_alarm: bool = Field(..., description="True if emergency trigger sequence detected", json_schema_extra={"example": False})
     metrics_summary: Dict[str, float] = Field(
         ...,
-        example={"ear": 0.18, "pitch": -18.5, "yaw": 2.1},
+        json_schema_extra={"example": {"ear": 0.18, "pitch": -18.5, "yaw": 2.1}},
     )
     feedback_message: str = Field(
         ...,
-        example="Head Nod Detected (YES / Confirm)",
+        json_schema_extra={"example": "Head Nod Detected (YES / Confirm)"},
     )
 
 
 class CalibrationRequest(BaseModel):
-    baseline_ear: float = Field(..., example=0.31)
-    baseline_pitch: float = Field(..., example=0.0)
-    baseline_yaw: float = Field(..., example=0.0)
-    patient_id: str = Field(..., example="PAT-MOTOR-01")
+    baseline_ear: float = Field(..., json_schema_extra={"example": 0.31})
+    baseline_pitch: float = Field(..., json_schema_extra={"example": 0.0})
+    baseline_yaw: float = Field(..., json_schema_extra={"example": 0.0})
+    patient_id: str = Field(..., json_schema_extra={"example": "PAT-MOTOR-01"})
 
 
 class CalibrationResponse(BaseModel):
-    status: str = Field(..., example="calibrated")
-    ear_threshold: float = Field(..., example=0.20)
-    nod_threshold_degrees: float = Field(..., example=15.0)
-    shake_threshold_degrees: float = Field(..., example=18.0)
-    message: str = Field(..., example="Baseline calibrated successfully.")
+    status: str = Field(..., json_schema_extra={"example": "calibrated"})
+    ear_threshold: float = Field(..., json_schema_extra={"example": 0.20})
+    nod_threshold_degrees: float = Field(..., json_schema_extra={"example": 15.0})
+    shake_threshold_degrees: float = Field(..., json_schema_extra={"example": 18.0})
+    message: str = Field(..., json_schema_extra={"example": "Baseline calibrated successfully."})
 
 
 @router.post(

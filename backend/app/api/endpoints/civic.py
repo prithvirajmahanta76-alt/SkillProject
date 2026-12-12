@@ -1,5 +1,6 @@
 import time
 import json
+import uuid
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
@@ -16,13 +17,13 @@ class StatutoryActReference(BaseModel):
 
 
 class GrievanceAnalyzeRequest(BaseModel):
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
-    language: str = Field(default="hi", example="hi")
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    language: str = Field(default="hi", json_schema_extra={"example": "hi"})
     raw_speech_text: str = Field(
         ...,
-        example="अस्पताल ने आयुष्मान कार्ड होने के बाद भी इमरजेंसी में 15000 रुपये जमा करवाए और बिल नहीं दिया।",
+        json_schema_extra={"example": "अस्पताल ने आयुष्मान कार्ड होने के बाद भी इमरजेंसी में 15000 रुपये जमा करवाए और बिल नहीं दिया।"},
     )
-    hospital_name: Optional[str] = Field(default="District Civil Hospital", example="District Civil Hospital")
+    hospital_name: Optional[str] = Field(default="District Civil Hospital", json_schema_extra={"example": "District Civil Hospital"})
 
 
 class GrievanceAnalyzeResponse(BaseModel):
@@ -36,14 +37,14 @@ class GrievanceAnalyzeResponse(BaseModel):
 
 
 class NoticeGenerateRequest(BaseModel):
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
-    patient_name: str = Field(default="Rahul Sahoo", example="Rahul Sahoo")
-    abha_id: str = Field(default="91-4829-1039-4820", example="91-4829-1039-4820")
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    patient_name: str = Field(default="Rahul Sahoo", json_schema_extra={"example": "Rahul Sahoo"})
+    abha_id: str = Field(default="91-4829-1039-4820", json_schema_extra={"example": "91-4829-1039-4820"})
     hospital_name: str = Field(default="District Civil Hospital, Medical Superintendant Office")
     incident_date: Optional[str] = Field(default="2026-11-20")
     disputed_amount: Optional[str] = Field(default="₹15,000")
     grievance_category: str = Field(default="AYUSHMAN_DENIAL")
-    language: Optional[str] = Field(default="en", example="en")
+    language: Optional[str] = Field(default="en", json_schema_extra={"example": "en"})
     detailed_facts: str = Field(
         default="Patient was admitted in acute abdominal emergency with valid ABHA PM-JAY card. Hospital staff illegally demanded advance cash."
     )
@@ -252,7 +253,7 @@ Cryptographic Verification Token: SB-LEGAL-{notice_id}"""
     summary="Generate Formal Stamped Legal Demand Notice with Statutory Citations",
 )
 async def generate_notice(request: NoticeGenerateRequest):
-    notice_id = f"NOTC-CEA-{int(time.time())}"
+    notice_id = f"NOTC-CEA-{int(time.time())}-{uuid.uuid4().hex[:6].upper()}"
     now_str = time.strftime("%d %B %Y", time.localtime())
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -262,6 +263,7 @@ async def generate_notice(request: NoticeGenerateRequest):
     subject_line, body = _build_category_notice(request, notice_id, now_str, statute_text)
 
     # Persist grievance in SQLite
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -282,9 +284,13 @@ async def generate_notice(request: NoticeGenerateRequest):
             now_iso,
         ))
         conn.commit()
-        conn.close()
     except Exception as exc:
+        if conn is not None:
+            conn.rollback()
         print(f"[CivicNotice DB Error] {exc}")
+    finally:
+        if conn is not None:
+            conn.close()
 
     return NoticeGenerateResponse(
         notice_id=notice_id,
@@ -300,15 +306,17 @@ async def generate_notice(request: NoticeGenerateRequest):
 @router.get("/grievances/{patient_id}", summary="Get Logged Citizen Legal Grievances")
 async def get_grievances(patient_id: str):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, grievance_type, narrative, target_entity, statutory_sections_json, notice_body, status, created_at
-        FROM civic_grievances
-        WHERE patient_id = ?
-        ORDER BY created_at DESC
-    """, (patient_id,))
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, grievance_type, narrative, target_entity, statutory_sections_json, notice_body, status, created_at
+            FROM civic_grievances
+            WHERE patient_id = ?
+            ORDER BY created_at DESC
+        """, (patient_id,))
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
 
     return [
         {

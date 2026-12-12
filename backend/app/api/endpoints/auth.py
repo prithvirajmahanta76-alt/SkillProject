@@ -29,9 +29,9 @@ def _expected_pin_for_role(role: str) -> Optional[str]:
 
 
 class LoginRequest(BaseModel):
-    role: str = Field(..., description="kiosk, nurse, clinician, or admin", example="clinician")
-    actor_name: Optional[str] = Field(default=None, example="Dr. Anjali Mishra")
-    pin: Optional[str] = Field(default=None, description="Staff PIN for clinician/nurse/admin roles", example="4421")
+    role: str = Field(..., description="kiosk, nurse, clinician, or admin", json_schema_extra={"example": "clinician"})
+    actor_name: Optional[str] = Field(default=None, json_schema_extra={"example": "Dr. Anjali Mishra"})
+    pin: Optional[str] = Field(default=None, description="Staff PIN for clinician/nurse/admin roles", json_schema_extra={"example": "4421"})
 
 
 class LoginResponse(BaseModel):

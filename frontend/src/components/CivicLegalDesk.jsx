@@ -92,11 +92,11 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
   const loadPastGrievances = useCallback(async () => {
     try {
       const res = await api.getGrievances(activePatientId);
-      if (Array.isArray(res) && res.length > 0) {
-        setPastGrievances(res);
+      if (Array.isArray(res)) {
+        setPastGrievances(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []));
       }
     } catch {
-      // Fallback
+      setPastGrievances(activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []);
     }
   }, [activePatientId]);
 
@@ -120,8 +120,18 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
   useEffect(() => {
     let active = true;
     api.getGrievances(activePatientId)
-      .then((res) => { if (active && Array.isArray(res) && res.length > 0) setPastGrievances(res); })
-      .catch(() => {});
+      .then((res) => {
+        if (active && Array.isArray(res)) {
+          setGeneratedNotice(null);
+          setPastGrievances(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setGeneratedNotice(null);
+          setPastGrievances(activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []);
+        }
+      });
     return () => { active = false; };
   }, [activePatientId]);
 
@@ -132,7 +142,7 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
         patient_id: activePatientId,
         patient_name: activePatientName,
         abha_id: activePatientAbha,
-        hospital_name: 'District Civil Hospital, Medical Superintendant Office',
+        hospital_name: 'District Civil Hospital, Medical Superintendent Office',
         incident_date: incidentDate,
         disputed_amount: selectedTemplate.amount,
         grievance_category: analysisResult?.grievance_category || selectedTemplate.id,
@@ -346,7 +356,11 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
               Citizen Case Registry ({pastGrievances.length})
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '160px', overflowY: 'auto' }}>
-              {pastGrievances.map((g, i) => (
+              {pastGrievances.length === 0 ? (
+                <div style={{ padding: '10px 12px', borderRadius: '8px', background: 'rgba(255, 255, 255, 0.7)', border: '1px dashed rgba(217, 180, 130, 0.4)', fontSize: '11px', color: '#78716C' }}>
+                  No persisted legal grievances recorded yet for {activePatientName} ({activePatientId}).
+                </div>
+              ) : pastGrievances.map((g, i) => (
                 <button
                   key={g.id || i}
                   type="button"

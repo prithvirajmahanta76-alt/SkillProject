@@ -63,62 +63,62 @@ MEDICAL_ONTOLOGY_MAP: Dict[str, Dict[str, str]] = {
 
 
 class ClinicalSafetyAlert(BaseModel):
-    has_allergy_conflict: bool = Field(..., example=True)
-    severity: str = Field(..., example="CRITICAL")
-    allergen_detected: Optional[str] = Field(default=None, example="Penicillin")
-    alert_summary: str = Field(..., example="Patient has documented Penicillin Allergy. Beta-lactam antibiotics are contraindicated.")
-    safe_clinical_alternative: Optional[str] = Field(default=None, example="Consider Macrolides (Azithromycin) or consult supervising physician.")
+    has_allergy_conflict: bool = Field(..., json_schema_extra={"example": True})
+    severity: str = Field(..., json_schema_extra={"example": "CRITICAL"})
+    allergen_detected: Optional[str] = Field(default=None, json_schema_extra={"example": "Penicillin"})
+    alert_summary: str = Field(..., json_schema_extra={"example": "Patient has documented Penicillin Allergy. Beta-lactam antibiotics are contraindicated."})
+    safe_clinical_alternative: Optional[str] = Field(default=None, json_schema_extra={"example": "Consider Macrolides (Azithromycin) or consult supervising physician."})
 
 
 class ClinicalOntologyItem(BaseModel):
-    icd10_code: str = Field(..., example="R10.9")
-    icd10_title: str = Field(..., example="Unspecified abdominal pain")
-    snomed_ct_id: str = Field(..., example="21522001")
-    snomed_concept: str = Field(..., example="Abdominal pain")
+    icd10_code: str = Field(..., json_schema_extra={"example": "R10.9"})
+    icd10_title: str = Field(..., json_schema_extra={"example": "Unspecified abdominal pain"})
+    snomed_ct_id: str = Field(..., json_schema_extra={"example": "21522001"})
+    snomed_concept: str = Field(..., json_schema_extra={"example": "Abdominal pain"})
 
 
 class SynthesizeRequest(BaseModel):
     tokens: List[str] = Field(
         ...,
         description="Accumulated sign language gloss tokens from gesture recognizer",
-        example=["I", "PAIN", "STOMACH"],
+        json_schema_extra={"example": ["I", "PAIN", "STOMACH"]},
     )
     target_language: str = Field(
         default="hi",
         description="Target regional language code: 'en' (English), 'hi' (Hindi), 'or' (Odia), 'te' (Telugu)",
-        example="hi",
+        json_schema_extra={"example": "hi"},
     )
     medical_context: Optional[str] = Field(
         default="emergency_room",
         description="Contextual setting: 'emergency_room', 'opd', 'pharmacy'",
-        example="emergency_room",
+        json_schema_extra={"example": "emergency_room"},
     )
-    patient_id: Optional[str] = Field(default="PAT-9842", example="PAT-9842")
-    doctor_prescribed_drug: Optional[str] = Field(default=None, example="Amoxicillin 500mg")
+    patient_id: Optional[str] = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    doctor_prescribed_drug: Optional[str] = Field(default=None, json_schema_extra={"example": "Amoxicillin 500mg"})
 
 
 class SynthesizeResponse(BaseModel):
-    raw_tokens: List[str] = Field(..., example=["I", "PAIN", "STOMACH"])
+    raw_tokens: List[str] = Field(..., json_schema_extra={"example": ["I", "PAIN", "STOMACH"]})
     natural_sentence: str = Field(
         ...,
         description="Polite, grammatically structured English sentence constructed by Gemini",
-        example="Doctor, I am experiencing severe stomach pain.",
+        json_schema_extra={"example": "Doctor, I am experiencing severe stomach pain."},
     )
-    target_language: str = Field(..., example="hi")
+    target_language: str = Field(..., json_schema_extra={"example": "hi"})
     translated_text: str = Field(
         ...,
         description="Synthesized sentence translated into the requested regional Indian language",
-        example="डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।",
+        json_schema_extra={"example": "डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।"},
     )
     phonetic_pronunciation: Optional[str] = Field(
         default=None,
         description="Romanized phonetic text to assist non-native doctors reading regional script",
-        example="Doctor sahab, mere pet mein bahut tez dard ho raha hai.",
+        json_schema_extra={"example": "Doctor sahab, mere pet mein bahut tez dard ho raha hai."},
     )
     urgency_level: str = Field(
         ...,
         description="Inferred triage urgency: 'normal', 'medium', 'high', 'critical'",
-        example="high",
+        json_schema_extra={"example": "high"},
     )
     ontology: Optional[ClinicalOntologyItem] = None
     clinical_safety_alert: Optional[ClinicalSafetyAlert] = None
@@ -128,33 +128,33 @@ class TextToGlossRequest(BaseModel):
     text: str = Field(
         ...,
         description="Doctor or hospital staff spoken/written phrase to be signed back to patient",
-        example="Where does it hurt? Please take a seat.",
+        json_schema_extra={"example": "Where does it hurt? Please take a seat."},
     )
-    source_language: str = Field(default="en", example="en")
+    source_language: str = Field(default="en", json_schema_extra={"example": "en"})
 
 
 class TextToGlossResponse(BaseModel):
-    original_text: str = Field(..., example="Where does it hurt? Please take a seat.")
+    original_text: str = Field(..., json_schema_extra={"example": "Where does it hurt? Please take a seat."})
     gloss_sequence: List[str] = Field(
         ...,
         description="Ordered sequence of ISL glosses for avatar / video sequence engine",
-        example=["YOU", "HURT", "WHERE", "SIT", "PLEASE"],
+        json_schema_extra={"example": ["YOU", "HURT", "WHERE", "SIT", "PLEASE"]},
     )
     simplified_english: str = Field(
         ...,
         description="Subject-Object-Verb simplified representation for ISL alignment",
-        example="You hurt where? Sit please.",
+        json_schema_extra={"example": "You hurt where? Sit please."},
     )
-    estimated_duration_seconds: float = Field(..., example=3.2)
+    estimated_duration_seconds: float = Field(..., json_schema_extra={"example": 3.2})
 
 
 class FHIREncounterRequest(BaseModel):
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
-    abha_id: str = Field(default="91-4829-1039-4820", example="91-4829-1039-4820")
-    chief_complaint: str = Field(..., example="Severe stomach pain")
-    clinical_signs: List[str] = Field(default=["PAIN", "STOMACH"], example=["PAIN", "STOMACH"])
-    attending_doctor: str = Field(default="Dr. Ananya Sharma (MD, General Medicine)", example="Dr. Ananya Sharma")
-    opd_unit: str = Field(default="Unit 4 - Acute Medical OPD", example="Unit 4 - Acute Medical OPD")
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    abha_id: str = Field(default="91-4829-1039-4820", json_schema_extra={"example": "91-4829-1039-4820"})
+    chief_complaint: str = Field(..., json_schema_extra={"example": "Severe stomach pain"})
+    clinical_signs: List[str] = Field(default=["PAIN", "STOMACH"], json_schema_extra={"example": ["PAIN", "STOMACH"]})
+    attending_doctor: str = Field(default="Dr. Ananya Sharma (MD, General Medicine)", json_schema_extra={"example": "Dr. Ananya Sharma"})
+    opd_unit: str = Field(default="Unit 4 - Acute Medical OPD", json_schema_extra={"example": "Unit 4 - Acute Medical OPD"})
 
 
 def _check_allergy_contraindications(patient_id: Optional[str], doctor_drug: Optional[str]) -> Optional[ClinicalSafetyAlert]:

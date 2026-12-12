@@ -77,8 +77,64 @@ export default function AmbientScribe({
   const [micBars, setMicBars] = useState(() => new Array(18).fill(18));
   const [speechStatus, setSpeechStatus] = useState('Web Speech STT + Real Mic Analyser Ready');
   const [auditData, setAuditData] = useState(INITIAL_AUDIT);
-  const selectedConsultId = currentConsultId || 'OPD-CIVIL-1794156577';
+  const activeConsultId = currentConsultId || `OPD-${activePatientId}`;
+  const selectedConsultId = activeConsultId;
   const [activeTab, setActiveTab] = useState('soap');
+
+  useEffect(() => {
+    if (!currentConsultId || currentConsultId.startsWith('DRAFT-') || currentConsultId.startsWith('OFFLINE-')) {
+      return undefined;
+    }
+    let active = true;
+    api.getAmbientNotes(selectedConsultId)
+      .then((res) => {
+        if (!active || !res) return;
+        const flagged = Array.isArray(res.flagged_drugs) ? res.flagged_drugs : [];
+        const verified = Array.isArray(res.verified_drugs) ? res.verified_drugs : [];
+        setAuditData({
+          consultation_id: res.consultation_id || selectedConsultId,
+          patient_id: res.patient_id || activePatientId,
+          doctor_name: res.doctor_name || 'Dr. Anjali Mishra',
+          soap_subjective: res.soap?.subjective || '',
+          soap_objective: res.soap?.objective || '',
+          soap_assessment: res.soap?.assessment || '',
+          soap_plan: res.soap?.plan || '',
+          verified_drugs: verified,
+          flagged_drugs: flagged,
+          audit_score: res.audit_score ?? 100,
+          hallucination_detected: flagged.length > 0,
+          audit_verdict: flagged.length > 0
+            ? `SAFETY WARNING: ${flagged.length} unverified/contraindicated drug(s) intercepted by firewall.`
+            : 'CLEARED: All prescribed drugs verified against spoken transcript & patient allergies.',
+          verification_hash: res.id || 'SB-AUDIT-PERSISTED',
+          created_at: res.created_at || new Date().toISOString(),
+        });
+        if (res.raw_transcript) {
+          setLiveTranscript(res.raw_transcript);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        if (activePatientId === 'PAT-9842') {
+          setAuditData(INITIAL_AUDIT);
+        } else {
+          setAuditData({
+            ...INITIAL_AUDIT,
+            consultation_id: selectedConsultId,
+            patient_id: activePatientId,
+            soap_subjective: `Ready to record consultation for patient ${activePatient?.name || activePatientId}.`,
+            soap_assessment: 'Awaiting ambient microphone capture or transcript audit.',
+            soap_plan: 'No audited prescription yet.',
+            verified_drugs: [],
+            flagged_drugs: [],
+            audit_score: 100,
+            hallucination_detected: false,
+            audit_verdict: 'STANDBY: Click Record Ambient Dialogue or Audit to analyze consultation.',
+          });
+        }
+      });
+    return () => { active = false; };
+  }, [currentConsultId, selectedConsultId, activePatientId, activePatient?.name]);
 
   const recognitionRef = useRef(null);
   const audioCtxRef = useRef(null);

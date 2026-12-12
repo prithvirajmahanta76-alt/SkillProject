@@ -123,65 +123,65 @@ class MedicineScanRequest(BaseModel):
     image_base64: str = Field(
         ...,
         description="Base64 encoded JPEG/PNG frame from the patient's webcam or smartphone viewfinder",
-        example="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD...",
+        json_schema_extra={"example": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD..."},
     )
     preferred_language: str = Field(
         default="en",
         description="Language for spoken summary: 'en', 'hi', 'or', 'te'",
-        example="en",
+        json_schema_extra={"example": "en"},
     )
-    patient_id: Optional[str] = Field(default="PAT-9842", example="PAT-9842")
-    user_context: Optional[str] = Field(default="prescription_check", example="prescription_check")
+    patient_id: Optional[str] = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    user_context: Optional[str] = Field(default="prescription_check", json_schema_extra={"example": "prescription_check"})
 
 
 class MedicineScanResponse(BaseModel):
-    medicine_name: str = Field(..., example="Paracetamol (Dolo 650)")
-    strength: Optional[str] = Field(default=None, example="650 mg")
+    medicine_name: str = Field(..., json_schema_extra={"example": "Paracetamol (Dolo 650)"})
+    strength: Optional[str] = Field(default=None, json_schema_extra={"example": "650 mg"})
     active_ingredients: List[str] = Field(
         default_factory=list,
-        example=["Acetaminophen (Paracetamol) 650mg"],
+        json_schema_extra={"example": ["Acetaminophen (Paracetamol) 650mg"]},
     )
     dosage_instructions: str = Field(
         ...,
-        example="Take one tablet after food with water, every 6-8 hours as needed.",
+        json_schema_extra={"example": "Take one tablet after food with water, every 6-8 hours as needed."},
     )
-    expiry_date: Optional[str] = Field(default=None, example="November 2027")
-    is_expired: bool = Field(default=False, example=False)
-    schedule: str = Field(default="Over-The-Counter (OTC)", example="Over-The-Counter (OTC)")
-    has_allergy_contraindication: bool = Field(default=False, example=False)
+    expiry_date: Optional[str] = Field(default=None, json_schema_extra={"example": "November 2027"})
+    is_expired: bool = Field(default=False, json_schema_extra={"example": False})
+    schedule: str = Field(default="Over-The-Counter (OTC)", json_schema_extra={"example": "Over-The-Counter (OTC)"})
+    has_allergy_contraindication: bool = Field(default=False, json_schema_extra={"example": False})
     warnings: List[str] = Field(
         default_factory=list,
-        example=["Do not exceed 4000mg in 24 hours", "Avoid alcohol consumption"],
+        json_schema_extra={"example": ["Do not exceed 4000mg in 24 hours", "Avoid alcohol consumption"]},
     )
     spoken_summary: str = Field(
         ...,
         description="High-clarity, text-to-speech optimized audio script designed for blind patients",
-        example="Dolo 650: Paracetamol 650 milligram. Take 1 tablet after food. Expiry: November 2027.",
+        json_schema_extra={"example": "Dolo 650: Paracetamol 650 milligram. Take 1 tablet after food. Expiry: November 2027."},
     )
-    confidence: float = Field(..., example=0.96)
+    confidence: float = Field(..., json_schema_extra={"example": 0.96})
 
 
 class SignboardScanRequest(BaseModel):
     image_base64: str = Field(
         ...,
         description="Base64 encoded snapshot of hospital doors, corridors, or directional signs",
-        example="data:image/jpeg;base64,/9j/4AAQSkZJRg...",
+        json_schema_extra={"example": "data:image/jpeg;base64,/9j/4AAQSkZJRg..."},
     )
-    preferred_language: str = Field(default="en", example="en")
+    preferred_language: str = Field(default="en", json_schema_extra={"example": "en"})
 
 
 class SignboardScanResponse(BaseModel):
-    detected_text: str = Field(..., example="EMERGENCY OPD & TRIAGE ROOM 102")
-    facility_type: str = Field(..., example="Emergency Room / OPD")
+    detected_text: str = Field(..., json_schema_extra={"example": "EMERGENCY OPD & TRIAGE ROOM 102"})
+    facility_type: str = Field(..., json_schema_extra={"example": "Emergency Room / OPD"})
     directional_guidance: str = Field(
         ...,
-        example="You are facing the Emergency OPD entrance. The automatic door is straight ahead 5 meters.",
+        json_schema_extra={"example": "You are facing the Emergency OPD entrance. The automatic door is straight ahead 5 meters."},
     )
     spoken_summary: str = Field(
         ...,
-        example="Emergency Outpatient Department, Room 102. Straight ahead.",
+        json_schema_extra={"example": "Emergency Outpatient Department, Room 102. Straight ahead."},
     )
-    emergency_facility: bool = Field(..., example=True)
+    emergency_facility: bool = Field(..., json_schema_extra={"example": True})
 
 
 def _clean_base64(data_uri: str) -> tuple[str, bytes]:
@@ -436,37 +436,37 @@ DDI_RULES_MATRIX = [
 
 
 class DDIInteractionItem(BaseModel):
-    drug_a: str = Field(..., example="Amlodipine")
-    drug_b: str = Field(..., example="Ibuprofen")
-    severity: str = Field(..., example="MAJOR")
-    mechanism: str = Field(..., example="Inhibition of renal prostaglandins")
-    clinical_effect: str = Field(..., example="Loss of blood pressure control")
-    recommendation: str = Field(..., example="Substitute with Paracetamol")
+    drug_a: str = Field(..., json_schema_extra={"example": "Amlodipine"})
+    drug_b: str = Field(..., json_schema_extra={"example": "Ibuprofen"})
+    severity: str = Field(..., json_schema_extra={"example": "MAJOR"})
+    mechanism: str = Field(..., json_schema_extra={"example": "Inhibition of renal prostaglandins"})
+    clinical_effect: str = Field(..., json_schema_extra={"example": "Loss of blood pressure control"})
+    recommendation: str = Field(..., json_schema_extra={"example": "Substitute with Paracetamol"})
 
 
 class DDICheckRequest(BaseModel):
     current_medications: List[str] = Field(
         default=["Amlodipine 5mg", "Metformin 500mg"],
-        example=["Amlodipine 5mg", "Metformin 500mg"],
+        json_schema_extra={"example": ["Amlodipine 5mg", "Metformin 500mg"]},
         description="Medications the patient is currently taking chronic/daily",
     )
     new_prescribed_drugs: List[str] = Field(
         ...,
-        example=["Ibuprofen 400mg", "Pantocid 40"],
+        json_schema_extra={"example": ["Ibuprofen 400mg", "Pantocid 40"]},
         description="New drugs prescribed by the physician or scanned via OCR",
     )
-    patient_id: Optional[str] = Field(default="PAT-9842", example="PAT-9842")
+    patient_id: Optional[str] = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
 
 
 class DDICheckResponse(BaseModel):
-    patient_id: str = Field(..., example="PAT-9842")
-    patient_name: str = Field(..., example="Rahul Sahoo")
-    has_critical_interaction: bool = Field(..., example=False)
-    has_major_interaction: bool = Field(..., example=True)
-    safety_clearance: str = Field(..., example="WARNING - ACTION REQUIRED")
+    patient_id: str = Field(..., json_schema_extra={"example": "PAT-9842"})
+    patient_name: str = Field(..., json_schema_extra={"example": "Rahul Sahoo"})
+    has_critical_interaction: bool = Field(..., json_schema_extra={"example": False})
+    has_major_interaction: bool = Field(..., json_schema_extra={"example": True})
+    safety_clearance: str = Field(..., json_schema_extra={"example": "WARNING - ACTION REQUIRED"})
     interactions: List[DDIInteractionItem]
     allergy_conflicts: List[str]
-    pharmacist_advisory: str = Field(..., example="Avoid NSAID co-administration with antihypertensive regimen.")
+    pharmacist_advisory: str = Field(..., json_schema_extra={"example": "Avoid NSAID co-administration with antihypertensive regimen."})
 
 
 @router.post(
@@ -544,6 +544,54 @@ async def check_drug_drug_interactions(request: DDICheckRequest) -> DDICheckResp
     )
 
 
+_SIGNBOARD_PRESETS = {
+    "PHARMACY": {
+        "detected_text": "CENTRAL PHARMACY & FREE NLEM MEDICINE COUNTER 4",
+        "facility_type": "Hospital Pharmacy & Dispensary",
+        "emergency_facility": False,
+        "guidance": {
+            "en": "Main Hospital Pharmacy Counter 4 is 20 paces ahead, then take the first right corridor.",
+            "hi": "मुख्य अस्पताल फार्मेसी काउंटर 4 सामने 20 कदम दूर है, फिर पहले दाएँ गलियारे में मुड़ें।",
+            "or": "ମୁଖ୍ୟ ଡାକ୍ତରଖାନା ଫାର୍ମାସି କାଉଣ୍ଟର 4 ଆଗକୁ 20 ପାଦ ଦୂରରେ, ତା'ପରେ ଡାହାଣ କରିଡରକୁ ଯାଆନ୍ତୁ।",
+            "te": "ప్రధాన ఆసుపత్రి ఫార్మసీ కౌంటర్ 4 ముందుకు 20 అడుగుల దూరంలో ఉంది, ఆపై కుడి కారిడార్‌లోకి వెళ్ళండి.",
+        },
+    },
+    "RESTROOM": {
+        "detected_text": "ACCESSIBLE RESTROOMS • WHEELCHAIR COMPLIANT (DOOR 3)",
+        "facility_type": "Accessible Braille Restroom",
+        "emergency_facility": False,
+        "guidance": {
+            "en": "Accessible Restroom Door 3 is 15 paces immediately to your left. Braille plaque is beside the handle.",
+            "hi": "सुलभ शौचालय द्वार 3 आपके तुरंत बाएँ 15 कदम की दूरी पर है। हैंडल के पास ब्रेल पट्टिका है।",
+            "or": "ସୁଗମ ଶୌଚାଳୟ ଦ୍ୱାର 3 ଆପଣଙ୍କ ବାମ ପଟେ 15 ପାଦ ଦୂରରେ ଅଛି। ହ୍ୟାଣ୍ଡେଲ ପାଖରେ ବ୍ରେଲ୍ ସୂଚନା ଅଛି।",
+            "te": "వీల్‌చైర్ అనుకూల టాయిలెట్ డోర్ 3 మీ ఎడమవైపు 15 అడుగుల దూరంలో ఉంది. హ్యాండిల్ పక్కన బ్రెయిలీ బోర్డు ఉంది.",
+        },
+    },
+    "ELEVATOR": {
+        "detected_text": "ELEVATOR BANK B • ACCESS TO ICU & CARDIAC WARDS",
+        "facility_type": "Voice-Assisted Wheelchair Lift",
+        "emergency_facility": False,
+        "guidance": {
+            "en": "Voice-assisted Elevator Bank B is 40 paces straight ahead next to the nurse reception desk.",
+            "hi": "वॉइस-सहायक लिफ्ट बैंक B सीधे 40 कदम आगे नर्स रिसेप्शन डेस्क के बगल में है।",
+            "or": "ଭଏସ୍-ସହାୟକ ଲିଫ୍ଟ ବ୍ୟାଙ୍କ B ସିଧା 40 ପାଦ ଆଗକୁ ନର୍ସ ରିସେପ୍ସନ୍ ପାଖରେ ଅଛି।",
+            "te": "వాయిస్-సహాయక ఎలివేటర్ బ్యాంక్ B నేరుగా 40 అడుగుల ముందుకు నర్స్ రిసెప్షన్ పక్కన ఉంది.",
+        },
+    },
+    "EMERGENCY": {
+        "detected_text": "EMERGENCY OPD & TRIAGE ROOM 102",
+        "facility_type": "Emergency Room / OPD",
+        "emergency_facility": True,
+        "guidance": {
+            "en": "You are facing Emergency OPD Room 102. Entrance door is 5 meters straight ahead with accessible ramp on your left.",
+            "hi": "आप इमरजेंसी ओपीडी रूम 102 के सामने हैं। प्रवेश द्वार सीधे 5 मीटर आगे है और बाएँ रैंप है।",
+            "or": "ଆପଣ ଇମରଜେନ୍ସି ଓପିଡି ରୁମ୍ 102 ସାମ୍ନାରେ ଅଛନ୍ତି। ପ୍ରବେଶ ଦ୍ୱାର ସିଧା 5 ମିଟର ଆଗରେ ଅଛି।",
+            "te": "మీరు ఎమర్జెన్సీ OPD రూమ్ 102 ఎదురుగా ఉన్నారు. ప్రవేశ ద్వారం నేరుగా 5 మీటర్ల ముందుకు ఉంది.",
+        },
+    },
+}
+
+
 @router.post(
     "/scan-signboard",
     response_model=SignboardScanResponse,
@@ -565,10 +613,20 @@ async def scan_signboard(request: SignboardScanRequest) -> SignboardScanResponse
             emergency_facility=gemini_result.get("emergency_facility", True),
         )
 
+    lang_short = (request.preferred_language or "en").split("-")[0].lower()
+    raw_ref = (request.image_base64 or "").upper()
+    preset_key = "EMERGENCY"
+    for candidate in ("PHARMACY", "RESTROOM", "ELEVATOR", "EMERGENCY"):
+        if candidate in raw_ref:
+            preset_key = candidate
+            break
+    preset = _SIGNBOARD_PRESETS[preset_key]
+    spoken_text = preset["guidance"].get(lang_short, preset["guidance"]["en"])
+
     return SignboardScanResponse(
-        detected_text="EMERGENCY OPD & TRIAGE ROOM 102",
-        facility_type="Emergency Room / OPD",
-        directional_guidance="You are facing Emergency OPD Room 102. Entrance door is 5 meters ahead.",
-        spoken_summary="Emergency Outpatient Department, Room 102. Directly ahead.",
-        emergency_facility=True,
+        detected_text=preset["detected_text"],
+        facility_type=preset["facility_type"],
+        directional_guidance=preset["guidance"]["en"],
+        spoken_summary=spoken_text,
+        emergency_facility=preset["emergency_facility"],
     )

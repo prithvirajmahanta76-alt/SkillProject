@@ -24,12 +24,18 @@ os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, "signbridge.db")
 
 
+_WAL_CONFIGURED = False
+
+
 def get_db_connection() -> sqlite3.Connection:
     """Returns an optimized, WAL-enabled SQLite connection supporting high concurrency."""
+    global _WAL_CONFIGURED
     conn = sqlite3.connect(DB_PATH, timeout=25.0)
-    conn.execute("PRAGMA journal_mode = WAL;")
+    if not _WAL_CONFIGURED:
+        conn.execute("PRAGMA journal_mode = WAL;")
+        _WAL_CONFIGURED = True
     conn.execute("PRAGMA synchronous = NORMAL;")
-    conn.execute("PRAGMA busy_timeout = 5000;")
+    conn.execute("PRAGMA busy_timeout = 25000;")
     conn.execute("PRAGMA cache_size = -64000;")  # 64MB memory cache
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -352,23 +358,23 @@ init_db()
 
 
 class PrescribedMedicineItem(BaseModel):
-    name: str = Field(..., example="Pantocid 40")
-    dosage: str = Field(..., example="1 tablet daily before breakfast")
-    duration: str = Field(..., example="5 days")
-    instructions: str = Field(..., example="Take with plain water 30 minutes before food")
+    name: str = Field(..., json_schema_extra={"example": "Pantocid 40"})
+    dosage: str = Field(..., json_schema_extra={"example": "1 tablet daily before breakfast"})
+    duration: str = Field(..., json_schema_extra={"example": "5 days"})
+    instructions: str = Field(..., json_schema_extra={"example": "Take with plain water 30 minutes before food"})
 
 
 class CreateConsultationRequest(BaseModel):
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
-    doctor_name: str = Field(default="Dr. Ananya Sharma (MD, General Medicine)", example="Dr. Ananya Sharma")
-    department: str = Field(default="General Medicine OPD - Unit 4", example="General Medicine OPD")
-    chief_complaint: str = Field(..., example="Severe acute abdominal pain for 2 days")
-    regional_complaint: Optional[str] = Field(default="डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।", example="डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।")
-    isl_gloss_tokens: List[str] = Field(default=["I", "PAIN", "STOMACH"], example=["I", "PAIN", "STOMACH"])
-    icd10_code: Optional[str] = Field(default="R10.9", example="R10.9")
-    snomed_ct_id: Optional[str] = Field(default="21522001", example="21522001")
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    doctor_name: str = Field(default="Dr. Ananya Sharma (MD, General Medicine)", json_schema_extra={"example": "Dr. Ananya Sharma"})
+    department: str = Field(default="General Medicine OPD - Unit 4", json_schema_extra={"example": "General Medicine OPD"})
+    chief_complaint: str = Field(..., json_schema_extra={"example": "Severe acute abdominal pain for 2 days"})
+    regional_complaint: Optional[str] = Field(default="डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।", json_schema_extra={"example": "डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।"})
+    isl_gloss_tokens: List[str] = Field(default=["I", "PAIN", "STOMACH"], json_schema_extra={"example": ["I", "PAIN", "STOMACH"]})
+    icd10_code: Optional[str] = Field(default="R10.9", json_schema_extra={"example": "R10.9"})
+    snomed_ct_id: Optional[str] = Field(default="21522001", json_schema_extra={"example": "21522001"})
     prescribed_medicines: List[PrescribedMedicineItem] = Field(default_factory=list)
-    clinical_notes: Optional[str] = Field(default="Patient examined via SignBridge Universal Two-Way Kiosk. Vitals stable. Advised ultrasound abdomen if pain persists.", example="Vitals stable.")
+    clinical_notes: Optional[str] = Field(default="Patient examined via SignBridge Universal Two-Way Kiosk. Vitals stable. Advised ultrasound abdomen if pain persists.", json_schema_extra={"example": "Vitals stable."})
 
 
 def record_audit_event(
@@ -386,6 +392,7 @@ def record_audit_event(
     raw_sig = f"{audit_id}|{actor_ctx.get('sub')}|{action}|{resource_type}|{resource_id}|{details_str}|{now_iso}"
     entry_hash = hashlib.sha256(raw_sig.encode("utf-8")).hexdigest()
 
+    conn = None
     try:
         conn = get_db_connection()
         conn.execute(
@@ -409,29 +416,32 @@ def record_audit_event(
             ),
         )
         conn.commit()
-        conn.close()
     except Exception:
-        pass
+        if conn is not None:
+            conn.rollback()
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 class ConsultationSlipResponse(BaseModel):
-    consultation_id: str = Field(..., example="OPD-2026-0042")
-    patient_name: str = Field(..., example="Rahul Sahoo")
-    abha_id: str = Field(..., example="91-4829-1039-4820")
-    age: int = Field(..., example=28)
-    blood_group: str = Field(..., example="O+")
-    disability_type: str = Field(..., example="Deaf & Speech Impaired (ISL Primary)")
-    doctor_name: str = Field(..., example="Dr. Ananya Sharma")
-    department: str = Field(..., example="General Medicine OPD")
-    chief_complaint_english: str = Field(..., example="Severe acute abdominal pain")
-    chief_complaint_regional: str = Field(..., example="डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।")
-    diagnosed_icd10: str = Field(..., example="R10.9 (Unspecified abdominal pain)")
-    diagnosed_snomed: str = Field(..., example="21522001 (Abdominal pain)")
+    consultation_id: str = Field(..., json_schema_extra={"example": "OPD-2026-0042"})
+    patient_name: str = Field(..., json_schema_extra={"example": "Rahul Sahoo"})
+    abha_id: str = Field(..., json_schema_extra={"example": "91-4829-1039-4820"})
+    age: int = Field(..., json_schema_extra={"example": 28})
+    blood_group: str = Field(..., json_schema_extra={"example": "O+"})
+    disability_type: str = Field(..., json_schema_extra={"example": "Deaf & Speech Impaired (ISL Primary)"})
+    doctor_name: str = Field(..., json_schema_extra={"example": "Dr. Ananya Sharma"})
+    department: str = Field(..., json_schema_extra={"example": "General Medicine OPD"})
+    chief_complaint_english: str = Field(..., json_schema_extra={"example": "Severe acute abdominal pain"})
+    chief_complaint_regional: str = Field(..., json_schema_extra={"example": "डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।"})
+    diagnosed_icd10: str = Field(..., json_schema_extra={"example": "R10.9 (Unspecified abdominal pain)"})
+    diagnosed_snomed: str = Field(..., json_schema_extra={"example": "21522001 (Abdominal pain)"})
     prescriptions: List[PrescribedMedicineItem]
-    allergy_clearance_status: str = Field(..., example="CLEARED (No Beta-lactams Prescribed)")
-    verification_hash: str = Field(..., example="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-    qr_verification_url: str = Field(..., example="https://ndhm.gov.in/verify/OPD-2026-0042")
-    created_at: str = Field(..., example="2026-11-08T10:00:00Z")
+    allergy_clearance_status: str = Field(..., json_schema_extra={"example": "CLEARED (No Beta-lactams Prescribed)"})
+    verification_hash: str = Field(..., json_schema_extra={"example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"})
+    qr_verification_url: str = Field(..., json_schema_extra={"example": "https://ndhm.gov.in/verify/OPD-2026-0042"})
+    created_at: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
     verification_status: str = Field(default="PENDING_SIGN_OFF")
     signed_by_clinician: Optional[str] = None
     signed_at: Optional[str] = None
@@ -662,31 +672,32 @@ async def clinician_sign_off_consultation(
     actor: dict = Depends(require_role("clinician", "admin")),
 ) -> ConsultationSlipResponse:
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT verification_hash, patient_id FROM consultations WHERE id = ?", (consultation_id,))
-    row = cursor.fetchone()
-    if not row:
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT verification_hash, patient_id FROM consultations WHERE id = ?", (consultation_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Consultation not found")
+
+        signed_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        clinician_name = actor["name"]
+        sig_hash = hashlib.sha256(f"{consultation_id}|{clinician_name}|{signed_at}|{row[0]}".encode("utf-8")).hexdigest()
+
+        cursor.execute(
+            """
+            UPDATE consultations
+            SET verification_status = 'VERIFIED_SIGNED',
+                signed_by_clinician = ?,
+                signed_at = ?,
+                clinician_signature_hash = ?,
+                doctor_name = ?
+            WHERE id = ?
+            """,
+            (clinician_name, signed_at, sig_hash, clinician_name, consultation_id),
+        )
+        conn.commit()
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Consultation not found")
-
-    signed_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    clinician_name = actor["name"]
-    sig_hash = hashlib.sha256(f"{consultation_id}|{clinician_name}|{signed_at}|{row[0]}".encode("utf-8")).hexdigest()
-
-    cursor.execute(
-        """
-        UPDATE consultations
-        SET verification_status = 'VERIFIED_SIGNED',
-            signed_by_clinician = ?,
-            signed_at = ?,
-            clinician_signature_hash = ?,
-            doctor_name = ?
-        WHERE id = ?
-        """,
-        (clinician_name, signed_at, sig_hash, clinician_name, consultation_id),
-    )
-    conn.commit()
-    conn.close()
 
     record_audit_event(
         action="CLINICIAN_SIGN_OFF",
@@ -704,18 +715,20 @@ async def get_audit_logs(
     actor: dict = Depends(require_role("clinician", "admin")),
 ):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        SELECT id, actor_id, actor_role, actor_name, action, resource_type, resource_id, details_json, entry_hash, created_at
-        FROM audit_logs
-        ORDER BY created_at DESC
-        LIMIT ?
-        """,
-        (min(max(limit, 1), 200),),
-    )
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, actor_id, actor_role, actor_name, action, resource_type, resource_id, details_json, entry_hash, created_at
+            FROM audit_logs
+            ORDER BY created_at DESC
+            LIMIT ?
+            """,
+            (min(max(limit, 1), 200),),
+        )
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
     return {
         "requested_by": actor["name"],
         "total_returned": len(rows),
@@ -740,18 +753,20 @@ async def get_audit_logs(
 @router.get("/fhir/{consultation_id}", summary="Export Complete HL7 FHIR R4 Bundle for an Encounter")
 async def export_consultation_fhir_bundle(consultation_id: str):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT c.id, c.patient_id, c.patient_name, c.abha_id, p.age, p.blood_group,
-               p.allergies, c.doctor_name, c.department, c.chief_complaint,
-               c.icd10_code, c.snomed_ct_id, c.prescribed_medicines,
-               c.verification_status, c.signed_by_clinician, c.created_at
-        FROM consultations c
-        JOIN patients p ON c.patient_id = p.id
-        WHERE c.id = ?
-    """, (consultation_id,))
-    row = cursor.fetchone()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT c.id, c.patient_id, c.patient_name, c.abha_id, p.age, p.blood_group,
+                   p.allergies, c.doctor_name, c.department, c.chief_complaint,
+                   c.icd10_code, c.snomed_ct_id, c.prescribed_medicines,
+                   c.verification_status, c.signed_by_clinician, c.created_at
+            FROM consultations c
+            JOIN patients p ON c.patient_id = p.id
+            WHERE c.id = ?
+        """, (consultation_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
     if not row:
         raise HTTPException(status_code=404, detail="Consultation not found for FHIR export")
 
@@ -977,56 +992,56 @@ h2{{color:#b91c1c;margin:0 0 12px}}p{{color:#475569;font-size:14px}}</style></he
 # =====================================================================
 
 class ABHAVerifyRequest(BaseModel):
-    abha_id: str = Field(default="91-4829-1039-4820", example="91-4829-1039-4820")
-    auth_mode: str = Field(default="DEMOGRAPHIC", example="DEMOGRAPHIC")
+    abha_id: str = Field(default="91-4829-1039-4820", json_schema_extra={"example": "91-4829-1039-4820"})
+    auth_mode: str = Field(default="DEMOGRAPHIC", json_schema_extra={"example": "DEMOGRAPHIC"})
 
 
 class ABHAVerifyResponse(BaseModel):
-    abha_id: str = Field(..., example="91-4829-1039-4820")
-    abha_address: str = Field(..., example="rahul.sahoo@abdm")
-    patient_id: str = Field(..., example="PAT-9842")
-    patient_name: str = Field(..., example="Rahul Sahoo")
-    gender: str = Field(..., example="Male")
-    age: int = Field(..., example=28)
-    verification_status: str = Field(..., example="KYC_VERIFIED")
-    abdm_milestone: str = Field(..., example="M1_VERIFIED")
-    accessibility_profile: str = Field(..., example="Deaf & Speech Impaired (ISL Primary)")
-    documented_allergies: List[str] = Field(..., example=["Penicillin", "Amoxicillin"])
-    qr_code_signature: str = Field(..., example="NHA-SHA256-482910394820-KYC")
+    abha_id: str = Field(..., json_schema_extra={"example": "91-4829-1039-4820"})
+    abha_address: str = Field(..., json_schema_extra={"example": "rahul.sahoo@abdm"})
+    patient_id: str = Field(..., json_schema_extra={"example": "PAT-9842"})
+    patient_name: str = Field(..., json_schema_extra={"example": "Rahul Sahoo"})
+    gender: str = Field(..., json_schema_extra={"example": "Male"})
+    age: int = Field(..., json_schema_extra={"example": 28})
+    verification_status: str = Field(..., json_schema_extra={"example": "KYC_VERIFIED"})
+    abdm_milestone: str = Field(..., json_schema_extra={"example": "M1_VERIFIED"})
+    accessibility_profile: str = Field(..., json_schema_extra={"example": "Deaf & Speech Impaired (ISL Primary)"})
+    documented_allergies: List[str] = Field(..., json_schema_extra={"example": ["Penicillin", "Amoxicillin"]})
+    qr_code_signature: str = Field(..., json_schema_extra={"example": "NHA-SHA256-482910394820-KYC"})
 
 
 class ABDMHIPLinkRequest(BaseModel):
-    abha_id: str = Field(default="91-4829-1039-4820", example="91-4829-1039-4820")
-    consultation_id: str = Field(..., example="OPD-CIVIL-1794156334")
-    hospital_name: Optional[str] = Field(default="Civil Hospital OPD - SignBridge Kiosk", example="Civil Hospital OPD")
+    abha_id: str = Field(default="91-4829-1039-4820", json_schema_extra={"example": "91-4829-1039-4820"})
+    consultation_id: str = Field(..., json_schema_extra={"example": "OPD-CIVIL-1794156334"})
+    hospital_name: Optional[str] = Field(default="Civil Hospital OPD - SignBridge Kiosk", json_schema_extra={"example": "Civil Hospital OPD"})
 
 
 class ABDMHIPLinkResponse(BaseModel):
-    abha_id: str = Field(..., example="91-4829-1039-4820")
-    consultation_id: str = Field(..., example="OPD-CIVIL-1794156334")
-    care_context_reference: str = Field(..., example="CARE-CTX-9842-OPD-1794156334")
-    hip_id: str = Field(..., example="IN2110000042_CIVIL_HOSP")
-    link_status: str = Field(..., example="LINKED_TO_NATIONAL_HEALTH_LOCKER")
-    abdm_milestone: str = Field(..., example="M2_HIP_RECORD_LINKED")
-    timestamp_iso: str = Field(..., example="2026-11-08T10:00:00Z")
+    abha_id: str = Field(..., json_schema_extra={"example": "91-4829-1039-4820"})
+    consultation_id: str = Field(..., json_schema_extra={"example": "OPD-CIVIL-1794156334"})
+    care_context_reference: str = Field(..., json_schema_extra={"example": "CARE-CTX-9842-OPD-1794156334"})
+    hip_id: str = Field(..., json_schema_extra={"example": "IN2110000042_CIVIL_HOSP"})
+    link_status: str = Field(..., json_schema_extra={"example": "LINKED_TO_NATIONAL_HEALTH_LOCKER"})
+    abdm_milestone: str = Field(..., json_schema_extra={"example": "M2_HIP_RECORD_LINKED"})
+    timestamp_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
 
 
 class ABDMConsentHIURequest(BaseModel):
-    abha_id: str = Field(default="91-4829-1039-4820", example="91-4829-1039-4820")
-    doctor_id: str = Field(default="DOC-CIVIL-44", example="DOC-CIVIL-44")
-    purpose_of_use: str = Field(default="CARE_MANAGEMENT", example="CARE_MANAGEMENT")
+    abha_id: str = Field(default="91-4829-1039-4820", json_schema_extra={"example": "91-4829-1039-4820"})
+    doctor_id: str = Field(default="DOC-CIVIL-44", json_schema_extra={"example": "DOC-CIVIL-44"})
+    purpose_of_use: str = Field(default="CARE_MANAGEMENT", json_schema_extra={"example": "CARE_MANAGEMENT"})
 
 
 class ABDMConsentHIUResponse(BaseModel):
-    consent_artefact_id: str = Field(..., example="ARTEFACT-NHA-2026-9842")
-    consent_status: str = Field(..., example="GRANTED")
-    abha_id: str = Field(..., example="91-4829-1039-4820")
-    patient_name: str = Field(..., example="Rahul Sahoo")
-    chronic_conditions: List[str] = Field(..., example=["Mild Bronchial Asthma"])
-    historical_allergies: List[str] = Field(..., example=["Penicillin", "Amoxicillin"])
-    past_encounters_count: int = Field(..., example=3)
-    abdm_milestone: str = Field(..., example="M3_HIU_CONSENT_PULLED")
-    timestamp_iso: str = Field(..., example="2026-11-08T10:00:00Z")
+    consent_artefact_id: str = Field(..., json_schema_extra={"example": "ARTEFACT-NHA-2026-9842"})
+    consent_status: str = Field(..., json_schema_extra={"example": "GRANTED"})
+    abha_id: str = Field(..., json_schema_extra={"example": "91-4829-1039-4820"})
+    patient_name: str = Field(..., json_schema_extra={"example": "Rahul Sahoo"})
+    chronic_conditions: List[str] = Field(..., json_schema_extra={"example": ["Mild Bronchial Asthma"]})
+    historical_allergies: List[str] = Field(..., json_schema_extra={"example": ["Penicillin", "Amoxicillin"]})
+    past_encounters_count: int = Field(..., json_schema_extra={"example": 3})
+    abdm_milestone: str = Field(..., json_schema_extra={"example": "M3_HIU_CONSENT_PULLED"})
+    timestamp_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
 
 
 @router.post(
@@ -1077,37 +1092,38 @@ async def abdm_verify_abha(request: ABHAVerifyRequest) -> ABHAVerifyResponse:
 )
 async def abdm_link_hip_record(request: ABDMHIPLinkRequest) -> ABDMHIPLinkResponse:
     conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT id, abha_id, patient_id FROM consultations WHERE id = ?", (request.consultation_id,))
-    row = cur.fetchone()
-    if not row:
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id, abha_id, patient_id FROM consultations WHERE id = ?", (request.consultation_id,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Consultation {request.consultation_id} not found for ABDM linking.")
+
+        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        actual_patient_id = row[2]
+        actual_abha = row[1] or request.abha_id
+        care_ctx = f"CARE-CTX-{actual_patient_id}-{request.consultation_id[-6:]}"
+        record_id = f"ABDM-REC-{uuid.uuid4().hex[:8].upper()}"
+
+        cur.execute("""
+            INSERT INTO abdm_records (
+                id, abha_id, patient_id, care_context_ref, encounter_id,
+                consent_artefact_id, fhir_bundle_json, sync_status, synced_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            record_id,
+            actual_abha,
+            actual_patient_id,
+            care_ctx,
+            request.consultation_id,
+            f"ARTEFACT-NHA-{request.consultation_id[-6:]}",
+            json.dumps({"resourceType": "Bundle", "type": "document", "encounterId": request.consultation_id}),
+            "SYNCED",
+            now_iso
+        ))
+        conn.commit()
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail=f"Consultation {request.consultation_id} not found for ABDM linking.")
-
-    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    actual_patient_id = row[2]
-    actual_abha = row[1] or request.abha_id
-    care_ctx = f"CARE-CTX-{actual_patient_id}-{request.consultation_id[-6:]}"
-    record_id = f"ABDM-REC-{uuid.uuid4().hex[:8].upper()}"
-
-    cur.execute("""
-        INSERT INTO abdm_records (
-            id, abha_id, patient_id, care_context_ref, encounter_id,
-            consent_artefact_id, fhir_bundle_json, sync_status, synced_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        record_id,
-        actual_abha,
-        actual_patient_id,
-        care_ctx,
-        request.consultation_id,
-        f"ARTEFACT-NHA-{request.consultation_id[-6:]}",
-        json.dumps({"resourceType": "Bundle", "type": "document", "encounterId": request.consultation_id}),
-        "SYNCED",
-        now_iso
-    ))
-    conn.commit()
-    conn.close()
 
     return ABDMHIPLinkResponse(
         abha_id=actual_abha,
@@ -1129,20 +1145,21 @@ async def abdm_link_hip_record(request: ABDMHIPLinkRequest) -> ABDMHIPLinkRespon
 )
 async def abdm_consent_request(request: ABDMConsentHIURequest) -> ABDMConsentHIUResponse:
     conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute(
-        "SELECT id, name, abha_id, allergies, chronic_conditions FROM patients WHERE abha_id = ? OR id = ?",
-        (request.abha_id.strip(), request.abha_id.strip()),
-    )
-    row = cur.fetchone()
-    if not row:
-        conn.close()
-        raise HTTPException(status_code=404, detail=f"Patient with ABHA ID {request.abha_id} not found.")
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id, name, abha_id, allergies, chronic_conditions FROM patients WHERE abha_id = ? OR id = ?",
+            (request.abha_id.strip(), request.abha_id.strip()),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail=f"Patient with ABHA ID {request.abha_id} not found.")
 
-    p_id, p_name, p_abha, p_all_json, p_cond_json = row
-    cur.execute("SELECT count(*) FROM consultations WHERE patient_id = ?", (p_id,))
-    enc_count = cur.fetchone()[0]
-    conn.close()
+        p_id, p_name, p_abha, p_all_json, p_cond_json = row
+        cur.execute("SELECT count(*) FROM consultations WHERE patient_id = ?", (p_id,))
+        enc_count = cur.fetchone()[0]
+    finally:
+        conn.close()
 
     allergies = json.loads(p_all_json or "[]")
     conditions = json.loads(p_cond_json or "[]")
@@ -1166,29 +1183,29 @@ async def abdm_consent_request(request: ABDMConsentHIURequest) -> ABDMConsentHIU
 # =====================================================================
 
 class EdgeNodeStatusResponse(BaseModel):
-    edge_kiosk_id: str = Field(..., example="KIOSK-CIVIL-OPD-01")
-    connectivity_mode: str = Field(..., example="AUTONOMOUS_EDGE_LOCAL")
-    local_database_health: str = Field(..., example="HEALTHY_SQLITE_PERSISTENT")
-    total_offline_encounters_stored: int = Field(..., example=12)
-    pending_cloud_sync_count: int = Field(..., example=0)
-    last_heartbeat_iso: str = Field(..., example="2026-11-08T10:00:00Z")
+    edge_kiosk_id: str = Field(..., json_schema_extra={"example": "KIOSK-CIVIL-OPD-01"})
+    connectivity_mode: str = Field(..., json_schema_extra={"example": "AUTONOMOUS_EDGE_LOCAL"})
+    local_database_health: str = Field(..., json_schema_extra={"example": "HEALTHY_SQLITE_PERSISTENT"})
+    total_offline_encounters_stored: int = Field(..., json_schema_extra={"example": 12})
+    pending_cloud_sync_count: int = Field(..., json_schema_extra={"example": 0})
+    last_heartbeat_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
     resilience_capabilities: List[str] = Field(
         ...,
-        example=[
+        json_schema_extra={"example": [
             "Zero-Latency Local Scikit-Learn ISL Classifier",
             "Local NLEM Drug Interaction Database",
             "Offline Digital OPD Prescription Signatures",
             "Automatic Cloud ABDM Replay Queue"
-        ]
+        ]}
     )
 
 
 class SyncQueueResponse(BaseModel):
-    synced_records_count: int = Field(..., example=3)
-    synced_ids: List[str] = Field(..., example=["OPD-CIVIL-01", "OPD-CIVIL-02"])
-    status: str = Field(..., example="ALL_OFFLINE_RECORDS_SYNCED")
-    cloud_abdm_acknowledgement: str = Field(..., example="ACK-NHA-CLOUD-SYNC-SUCCESS")
-    timestamp_iso: str = Field(..., example="2026-11-08T10:00:00Z")
+    synced_records_count: int = Field(..., json_schema_extra={"example": 3})
+    synced_ids: List[str] = Field(..., json_schema_extra={"example": ["OPD-CIVIL-01", "OPD-CIVIL-02"]})
+    status: str = Field(..., json_schema_extra={"example": "ALL_OFFLINE_RECORDS_SYNCED"})
+    cloud_abdm_acknowledgement: str = Field(..., json_schema_extra={"example": "ACK-NHA-CLOUD-SYNC-SUCCESS"})
+    timestamp_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
 
 
 @router.get(
@@ -1200,13 +1217,15 @@ class SyncQueueResponse(BaseModel):
 )
 async def get_edge_node_status() -> EdgeNodeStatusResponse:
     conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT count(*) FROM consultations")
-    total_enc = cur.fetchone()[0]
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT count(*) FROM consultations")
+        total_enc = cur.fetchone()[0]
 
-    cur.execute("SELECT count(*) FROM abdm_records WHERE sync_status != 'SYNCED'")
-    pending_sync = cur.fetchone()[0]
-    conn.close()
+        cur.execute("SELECT count(*) FROM abdm_records WHERE sync_status != 'SYNCED'")
+        pending_sync = cur.fetchone()[0]
+    finally:
+        conn.close()
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -1236,10 +1255,12 @@ async def get_edge_node_status() -> EdgeNodeStatusResponse:
 )
 async def get_abha_smart_card(patient_id: str):
     conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions FROM patients WHERE id = ? OR abha_id = ?", (patient_id, patient_id))
-    row = cur.fetchone()
-    conn.close()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions FROM patients WHERE id = ? OR abha_id = ?", (patient_id, patient_id))
+        row = cur.fetchone()
+    finally:
+        conn.close()
 
     if not row:
         raise HTTPException(status_code=404, detail="Patient profile not found.")
@@ -1419,14 +1440,16 @@ async def get_abha_smart_card(patient_id: str):
 )
 async def sync_offline_queue() -> SyncQueueResponse:
     conn = get_db_connection()
-    cur = conn.cursor()
-    cur.execute("SELECT id FROM consultations ORDER BY created_at DESC LIMIT 10")
-    rows = cur.fetchall()
-    synced_ids = [r[0] for r in rows]
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM consultations ORDER BY created_at DESC LIMIT 10")
+        rows = cur.fetchall()
+        synced_ids = [r[0] for r in rows]
 
-    cur.execute("UPDATE abdm_records SET sync_status = 'SYNCED'")
-    conn.commit()
-    conn.close()
+        cur.execute("UPDATE abdm_records SET sync_status = 'SYNCED'")
+        conn.commit()
+    finally:
+        conn.close()
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -1444,30 +1467,30 @@ async def sync_offline_queue() -> SyncQueueResponse:
 # =====================================================================
 
 class ConditionCount(BaseModel):
-    icd10: str = Field(..., example="R10.9")
-    condition: str = Field(..., example="Acute Abdominal Pain")
-    count: int = Field(..., example=14)
+    icd10: str = Field(..., json_schema_extra={"example": "R10.9"})
+    condition: str = Field(..., json_schema_extra={"example": "Acute Abdominal Pain"})
+    count: int = Field(..., json_schema_extra={"example": 14})
 
 
 class HospitalImpactReportResponse(BaseModel):
-    hospital_name: str = Field(..., example="Government Civil Hospital - SignBridge OPD")
-    reporting_period: str = Field(..., example="Last 30 Days Cumulative")
-    total_patient_encounters: int = Field(..., example=42)
-    critical_allergy_contraindications_blocked: int = Field(..., example=14)
-    average_triage_minutes_saved_per_patient: float = Field(..., example=18.5)
-    estimated_total_staff_hours_saved: float = Field(..., example=12.9)
+    hospital_name: str = Field(..., json_schema_extra={"example": "Government Civil Hospital - SignBridge OPD"})
+    reporting_period: str = Field(..., json_schema_extra={"example": "Last 30 Days Cumulative"})
+    total_patient_encounters: int = Field(..., json_schema_extra={"example": 42})
+    critical_allergy_contraindications_blocked: int = Field(..., json_schema_extra={"example": 14})
+    average_triage_minutes_saved_per_patient: float = Field(..., json_schema_extra={"example": 18.5})
+    estimated_total_staff_hours_saved: float = Field(..., json_schema_extra={"example": 12.9})
     disability_demographics_percentage: Dict[str, str] = Field(
         ...,
-        example={
+        json_schema_extra={"example": {
             "Deaf & Mute (ISL Gestures)": "62.5%",
             "Blind & Low Vision (Speech/OCR)": "22.5%",
             "Motor Impaired (Face Mesh/Nod)": "15.0%"
-        }
+        }}
     )
     top_diagnosed_conditions: List[ConditionCount]
-    edge_offline_uptime_percentage: float = Field(..., example=99.98)
-    abdm_health_locker_sync_rate: float = Field(..., example=100.0)
-    generated_at_iso: str = Field(..., example="2026-11-08T10:00:00Z")
+    edge_offline_uptime_percentage: float = Field(..., json_schema_extra={"example": 99.98})
+    abdm_health_locker_sync_rate: float = Field(..., json_schema_extra={"example": 100.0})
+    generated_at_iso: str = Field(..., json_schema_extra={"example": "2026-11-08T10:00:00Z"})
 
 
 @router.get(
@@ -1479,52 +1502,54 @@ class HospitalImpactReportResponse(BaseModel):
 )
 async def get_hospital_impact_report() -> HospitalImpactReportResponse:
     conn = get_db_connection()
-    cur = conn.cursor()
+    try:
+        cur = conn.cursor()
 
-    cur.execute("SELECT count(*) FROM consultations")
-    total_enc = cur.fetchone()[0] or 0
+        cur.execute("SELECT count(*) FROM consultations")
+        total_enc = cur.fetchone()[0] or 0
 
-    cur.execute("SELECT count(*) FROM abdm_records WHERE sync_status = 'SYNCED'")
-    synced_count = cur.fetchone()[0] or 0
-    cur.execute("SELECT count(*) FROM abdm_records")
-    total_abdm = cur.fetchone()[0] or 0
+        cur.execute("SELECT count(*) FROM abdm_records WHERE sync_status = 'SYNCED'")
+        synced_count = cur.fetchone()[0] or 0
+        cur.execute("SELECT count(*) FROM abdm_records")
+        total_abdm = cur.fetchone()[0] or 0
 
-    # Real allergy / flagged drug audit count from ambient notes
-    cur.execute("SELECT flagged_drugs_json FROM ambient_notes")
-    flagged_blocks = 0
-    for (fj,) in cur.fetchall():
-        try:
-            flagged_blocks += len(json.loads(fj or "[]"))
-        except Exception:
-            pass
+        # Real allergy / flagged drug audit count from ambient notes
+        cur.execute("SELECT flagged_drugs_json FROM ambient_notes")
+        flagged_blocks = 0
+        for (fj,) in cur.fetchall():
+            try:
+                flagged_blocks += len(json.loads(fj or "[]"))
+            except Exception:
+                pass
 
-    # Real patient disability distribution
-    cur.execute("SELECT disability_type, count(*) FROM patients GROUP BY disability_type")
-    dis_rows = cur.fetchall()
-    total_pats = sum(r[1] for r in dis_rows) or 1
-    dis_breakdown = {
-        (r[0] or "General OPD Accessibility"): f"{round((r[1] / total_pats) * 100, 1)}%"
-        for r in dis_rows
-    } or {"Deaf & Speech Impaired (ISL Primary)": "100.0%"}
+        # Real patient disability distribution
+        cur.execute("SELECT disability_type, count(*) FROM patients GROUP BY disability_type")
+        dis_rows = cur.fetchall()
+        total_pats = sum(r[1] for r in dis_rows) or 1
+        dis_breakdown = {
+            (r[0] or "General OPD Accessibility"): f"{round((r[1] / total_pats) * 100, 1)}%"
+            for r in dis_rows
+        } or {"Deaf & Speech Impaired (ISL Primary)": "100.0%"}
 
-    # Real ICD-10 encounter counts
-    icd_labels = {
-        "R10.9": "Acute Abdominal Pain",
-        "R50.9": "Pyrexia / Fever",
-        "R07.9": "Acute Chest Pain",
-        "R06.02": "Dyspnea / Breathlessness",
-        "R51.9": "Headache",
-        "J20.9": "Acute Bronchitis",
-    }
-    cur.execute("""
-        SELECT COALESCE(icd10_code, 'R10.9'), count(*) as cnt
-        FROM consultations
-        GROUP BY COALESCE(icd10_code, 'R10.9')
-        ORDER BY cnt DESC
-        LIMIT 5
-    """)
-    icd_rows = cur.fetchall()
-    conn.close()
+        # Real ICD-10 encounter counts
+        icd_labels = {
+            "R10.9": "Acute Abdominal Pain",
+            "R50.9": "Pyrexia / Fever",
+            "R07.9": "Acute Chest Pain",
+            "R06.02": "Dyspnea / Breathlessness",
+            "R51.9": "Headache",
+            "J20.9": "Acute Bronchitis",
+        }
+        cur.execute("""
+            SELECT COALESCE(icd10_code, 'R10.9'), count(*) as cnt
+            FROM consultations
+            GROUP BY COALESCE(icd10_code, 'R10.9')
+            ORDER BY cnt DESC
+            LIMIT 5
+        """)
+        icd_rows = cur.fetchall()
+    finally:
+        conn.close()
 
     top_conditions = [
         ConditionCount(
@@ -1559,18 +1584,18 @@ async def get_hospital_impact_report() -> HospitalImpactReportResponse:
 # =====================================================================
 
 class AudioPrescriptionRequest(BaseModel):
-    language: str = Field(default="hi", description="'hi' (Hindi), 'en' (English), 'or' (Odia), 'te' (Telugu)", example="hi")
+    language: str = Field(default="hi", description="'hi' (Hindi), 'en' (English), 'or' (Odia), 'te' (Telugu)", json_schema_extra={"example": "hi"})
 
 
 class AudioPrescriptionResponse(BaseModel):
-    consultation_id: str = Field(..., example="OPD-CIVIL-1794156334")
-    patient_name: str = Field(..., example="Rahul Sahoo")
-    language: str = Field(..., example="hi")
-    spoken_narrative: str = Field(..., example="नमस्ते राहुल जी। आपकी दवा की खुराक...")
-    audio_format: str = Field(default="audio/mp3", example="audio/mp3")
-    audio_base64: str = Field(..., example="UklGRiQAAABXQVZF...")
-    duration_seconds: float = Field(..., example=6.4)
-    whatsapp_audio_card_url: str = Field(..., example="https://api.whatsapp.com/send?text=...")
+    consultation_id: str = Field(..., json_schema_extra={"example": "OPD-CIVIL-1794156334"})
+    patient_name: str = Field(..., json_schema_extra={"example": "Rahul Sahoo"})
+    language: str = Field(..., json_schema_extra={"example": "hi"})
+    spoken_narrative: str = Field(..., json_schema_extra={"example": "नमस्ते राहुल जी। आपकी दवा की खुराक..."})
+    audio_format: str = Field(default="audio/mp3", json_schema_extra={"example": "audio/mp3"})
+    audio_base64: str = Field(..., json_schema_extra={"example": "UklGRiQAAABXQVZF..."})
+    duration_seconds: float = Field(..., json_schema_extra={"example": 6.4})
+    whatsapp_audio_card_url: str = Field(..., json_schema_extra={"example": "https://api.whatsapp.com/send?text=..."})
 
 
 @router.post(
@@ -1631,6 +1656,7 @@ def get_patient_profile_by_id(patient_id: str) -> Optional[Dict[str, Any]]:
     """Shared SQLite lookup returning normalized patient demographics & allergy profile."""
     if not patient_id:
         return None
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -1639,7 +1665,6 @@ def get_patient_profile_by_id(patient_id: str) -> Optional[Dict[str, Any]]:
             FROM patients WHERE id = ?
         """, (patient_id,))
         row = cursor.fetchone()
-        conn.close()
         if not row:
             return None
         return {
@@ -1655,6 +1680,9 @@ def get_patient_profile_by_id(patient_id: str) -> Optional[Dict[str, Any]]:
         }
     except Exception:
         return None
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 class PatientCreateRequest(BaseModel):
@@ -1670,14 +1698,16 @@ class PatientCreateRequest(BaseModel):
 @router.get("/patients", summary="List Registered Hospital Patients")
 async def list_patients():
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at
-        FROM patients
-        ORDER BY created_at DESC
-    """)
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at
+            FROM patients
+            ORDER BY created_at DESC
+        """)
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
     return [
         {
             "id": r[0],
@@ -1701,27 +1731,29 @@ async def register_patient(
 ):
     actor = extract_optional_actor(authorization)
     conn = get_db_connection()
-    cursor = conn.cursor()
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     patient_id = f"PAT-{uuid.uuid4().hex[:6].upper()}"
     abha_val = request.abha_id.strip() if request.abha_id else f"91-{int(time.time()) % 9000 + 1000}-{(int(time.time() * 7)) % 9000 + 1000}-{(int(time.time() * 13)) % 9000 + 1000}"
 
-    cursor.execute("""
-        INSERT INTO patients (id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        patient_id,
-        request.name.strip(),
-        abha_val,
-        request.age,
-        request.blood_group,
-        request.disability_type,
-        json.dumps([a.strip() for a in request.allergies if a.strip()]),
-        json.dumps([c.strip() for c in request.chronic_conditions if c.strip()]),
-        now_iso,
-    ))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO patients (id, name, abha_id, age, blood_group, disability_type, allergies, chronic_conditions, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            patient_id,
+            request.name.strip(),
+            abha_val,
+            request.age,
+            request.blood_group,
+            request.disability_type,
+            json.dumps([a.strip() for a in request.allergies if a.strip()]),
+            json.dumps([c.strip() for c in request.chronic_conditions if c.strip()]),
+            now_iso,
+        ))
+        conn.commit()
+    finally:
+        conn.close()
     record_audit_event(
         action="REGISTER_PATIENT",
         resource_type="patient",
@@ -1735,15 +1767,17 @@ async def register_patient(
 @router.get("/history/{patient_id}", summary="Get Consultation History for a Specific Patient")
 async def get_patient_consultations(patient_id: str):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, doctor_name, department, chief_complaint, icd10_code, created_at
-        FROM consultations
-        WHERE patient_id = ?
-        ORDER BY created_at DESC
-    """, (patient_id,))
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, doctor_name, department, chief_complaint, icd10_code, created_at
+            FROM consultations
+            WHERE patient_id = ?
+            ORDER BY created_at DESC
+        """, (patient_id,))
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
     return [
         {
             "consultation_id": r[0],

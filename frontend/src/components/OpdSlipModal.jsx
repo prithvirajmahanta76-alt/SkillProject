@@ -38,8 +38,13 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
 
   const isSigned = data.verificationStatus === 'VERIFIED_SIGNED' || Boolean(data.signedByClinician);
   const canSign = authSession && ['clinician', 'admin'].includes(authSession.role);
+  const isPersistedConsult = Boolean(data.opdId) && !data.opdId.startsWith('DRAFT-') && !data.opdId.startsWith('OFFLINE-');
 
   const handleClinicianSignOff = async () => {
+    if (!isPersistedConsult) {
+      setActionMsg('Save the consultation to the database first before applying clinician digital sign-off.');
+      return;
+    }
     if (!canSign) {
       if (onRequireClinicianAuth) onRequireClinicianAuth();
       return;
@@ -58,6 +63,10 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
   };
 
   const handleExportFhir = async () => {
+    if (!isPersistedConsult) {
+      setActionMsg('FHIR R4 bundle is available for persisted encounters (click Save Consultation first).');
+      return;
+    }
     setIsExportingFhir(true);
     setActionMsg('');
     try {

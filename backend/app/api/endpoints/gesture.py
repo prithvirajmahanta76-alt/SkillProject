@@ -57,15 +57,15 @@ def get_model():
 
 
 class LandmarkPoint(BaseModel):
-    x: float = Field(..., description="Normalized X coordinate [0.0, 1.0]", example=0.523)
-    y: float = Field(..., description="Normalized Y coordinate [0.0, 1.0]", example=0.612)
-    z: float = Field(default=0.0, description="Normalized Z coordinate (depth)", example=-0.045)
-    visibility: Optional[float] = Field(default=None, description="Landmark visibility confidence", example=0.98)
+    x: float = Field(..., description="Normalized X coordinate [0.0, 1.0]", json_schema_extra={"example": 0.523})
+    y: float = Field(..., description="Normalized Y coordinate [0.0, 1.0]", json_schema_extra={"example": 0.612})
+    z: float = Field(default=0.0, description="Normalized Z coordinate (depth)", json_schema_extra={"example": -0.045})
+    visibility: Optional[float] = Field(default=None, description="Landmark visibility confidence", json_schema_extra={"example": 0.98})
 
 
 class GestureAlternative(BaseModel):
-    sign: str = Field(..., description="Alternative sign candidate", example="HELP")
-    confidence: float = Field(..., description="Confidence score [0.0, 1.0]", example=0.15)
+    sign: str = Field(..., description="Alternative sign candidate", json_schema_extra={"example": "HELP"})
+    confidence: float = Field(..., description="Confidence score [0.0, 1.0]", json_schema_extra={"example": 0.15})
 
 
 class GesturePredictRequest(BaseModel):
@@ -77,21 +77,21 @@ class GesturePredictRequest(BaseModel):
         default=None,
         description="Flattened 63-dim normalized coordinates [x0, y0, z0, ... x20, y20, z20]",
     )
-    handedness: str = Field(default="Right", description="Hand detected ('Right' or 'Left')", example="Right")
+    handedness: str = Field(default="Right", description="Hand detected ('Right' or 'Left')", json_schema_extra={"example": "Right"})
     timestamp_ms: Optional[int] = Field(default=None, description="Frame capture timestamp")
 
 
 class GesturePredictResponse(BaseModel):
-    sign: str = Field(..., description="Recognized ISL sign name", example="PAIN")
-    gloss: str = Field(..., description="Standardized ISL gloss representation", example="PAIN")
-    confidence: float = Field(..., description="Prediction confidence score", example=0.942)
-    is_confident: bool = Field(..., description="True if confidence exceeds decision threshold", example=True)
+    sign: str = Field(..., description="Recognized ISL sign name", json_schema_extra={"example": "PAIN"})
+    gloss: str = Field(..., description="Standardized ISL gloss representation", json_schema_extra={"example": "PAIN"})
+    confidence: float = Field(..., description="Prediction confidence score", json_schema_extra={"example": 0.942})
+    is_confident: bool = Field(..., description="True if confidence exceeds decision threshold", json_schema_extra={"example": True})
     is_ambiguous: bool = Field(default=False, description="True if sign transition is noisy or below gating threshold")
     status: str = Field(default="RECOGNIZED", description="RECOGNIZED or UNCLEAR_REPEAT")
     temporal_stability: float = Field(default=1.0, description="Temporal steadiness score [0.0, 1.0]")
     motion_variance: float = Field(default=0.0, description="Inter-frame normalized coordinate drift")
     two_hand_active: bool = Field(default=False, description="True when secondary hand coordinates were fused")
-    inference_time_ms: float = Field(..., description="Latency of classifier execution in milliseconds", example=18.4)
+    inference_time_ms: float = Field(..., description="Latency of classifier execution in milliseconds", json_schema_extra={"example": 18.4})
     alternatives: List[GestureAlternative] = Field(
         default_factory=list,
         description="Top fallback gesture candidates",
@@ -111,20 +111,20 @@ class SequencePredictRequest(BaseModel):
 
 
 class CalibrationRequest(BaseModel):
-    sign: str = Field(..., description="Target ISL gloss label from GLOSS_LIST", example="PAIN")
+    sign: str = Field(..., description="Target ISL gloss label from GLOSS_LIST", json_schema_extra={"example": "PAIN"})
     samples: List[List[LandmarkPoint]] = Field(..., min_length=1, description="Recorded 21-landmark samples for this sign")
 
 
 class ISLSignVocabularyItem(BaseModel):
-    sign_id: str = Field(..., example="pain")
-    gloss: str = Field(..., example="PAIN")
-    category: str = Field(..., example="medical")
-    description: str = Field(..., example="Expresses physical pain or discomfort")
-    video_asset_url: str = Field(..., example="/assets/signs/pain.mp4")
+    sign_id: str = Field(..., json_schema_extra={"example": "pain"})
+    gloss: str = Field(..., json_schema_extra={"example": "PAIN"})
+    category: str = Field(..., json_schema_extra={"example": "medical"})
+    description: str = Field(..., json_schema_extra={"example": "Expresses physical pain or discomfort"})
+    video_asset_url: str = Field(..., json_schema_extra={"example": "/assets/signs/pain.mp4"})
 
 
 class VocabularyResponse(BaseModel):
-    total_signs: int = Field(..., example=25)
+    total_signs: int = Field(..., json_schema_extra={"example": 25})
     signs: List[ISLSignVocabularyItem]
 
 

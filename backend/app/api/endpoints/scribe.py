@@ -1,6 +1,7 @@
 import json
 import re
 import time
+import uuid
 import hashlib
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, status
@@ -43,15 +44,15 @@ SYMPTOM_LEXICON = [
 
 
 class AudioTranscriptTurn(BaseModel):
-    speaker: str = Field(..., example="Doctor")
-    timestamp: str = Field(..., example="00:15")
-    text: str = Field(..., example="Where exactly is the abdominal pain located?")
+    speaker: str = Field(..., json_schema_extra={"example": "Doctor"})
+    timestamp: str = Field(..., json_schema_extra={"example": "00:15"})
+    text: str = Field(..., json_schema_extra={"example": "Where exactly is the abdominal pain located?"})
 
 
 class TranscribeAuditRequest(BaseModel):
-    consultation_id: str = Field(default="OPD-CIVIL-1794156577", example="OPD-CIVIL-1794156577")
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
-    doctor_name: str = Field(default="Dr. Anjali Mishra", example="Dr. Anjali Mishra")
+    consultation_id: str = Field(default="OPD-CIVIL-1794156577", json_schema_extra={"example": "OPD-CIVIL-1794156577"})
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    doctor_name: str = Field(default="Dr. Anjali Mishra", json_schema_extra={"example": "Dr. Anjali Mishra"})
     raw_transcript: Optional[str] = None
     transcript_turns: Optional[List[AudioTranscriptTurn]] = None
     prescribed_drugs: Optional[List[str]] = Field(
@@ -284,10 +285,11 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
     hash_payload = f"{request.consultation_id}:{audit_score}:{hashlib.md5(raw_text.encode()).hexdigest()[:8]}:{now_iso}"
     verification_hash = hashlib.sha256(hash_payload.encode()).hexdigest()[:16].upper()
 
+    conn = None
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        note_id = f"AMB-{int(time.time())}"
+        note_id = f"AMB-{int(time.time())}-{uuid.uuid4().hex[:6].upper()}"
         cursor.execute("""
             INSERT OR REPLACE INTO ambient_notes (
                 id, consultation_id, patient_id, doctor_name, raw_transcript,
@@ -310,9 +312,13 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
             now_iso,
         ))
         conn.commit()
-        conn.close()
     except Exception as exc:
+        if conn is not None:
+            conn.rollback()
         print(f"[AmbientScribe DB Error] {exc}")
+    finally:
+        if conn is not None:
+            conn.close()
 
     return TranscribeAuditResponse(
         consultation_id=request.consultation_id,
@@ -338,17 +344,19 @@ async def transcribe_and_audit(request: TranscribeAuditRequest):
 )
 async def get_ambient_notes(consultation_id: str):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, consultation_id, patient_id, doctor_name, raw_transcript,
-               soap_subjective, soap_objective, soap_assessment, soap_plan,
-               verified_drugs_json, flagged_drugs_json, audit_score, created_at
-        FROM ambient_notes
-        WHERE consultation_id = ?
-        ORDER BY created_at DESC LIMIT 1
-    """, (consultation_id,))
-    row = cursor.fetchone()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, consultation_id, patient_id, doctor_name, raw_transcript,
+                   soap_subjective, soap_objective, soap_assessment, soap_plan,
+                   verified_drugs_json, flagged_drugs_json, audit_score, created_at
+            FROM ambient_notes
+            WHERE consultation_id = ?
+            ORDER BY created_at DESC LIMIT 1
+        """, (consultation_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
 
     if not row:
         raise HTTPException(

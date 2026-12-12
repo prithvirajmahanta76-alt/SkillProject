@@ -1,6 +1,7 @@
 import math
 import time
 import json
+import uuid
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
@@ -17,11 +18,11 @@ class Landmark3D(BaseModel):
 
 
 class PoseEvaluationRequest(BaseModel):
-    exercise_id: str = Field(default="SHOULDER_ABDUCTION_RIGHT", example="SHOULDER_ABDUCTION_RIGHT")
+    exercise_id: str = Field(default="SHOULDER_ABDUCTION_RIGHT", json_schema_extra={"example": "SHOULDER_ABDUCTION_RIGHT"})
     landmarks: Optional[List[Landmark3D]] = None
-    target_angle: float = Field(default=90.0, example=90.0)
-    current_reps: int = Field(default=0, example=5)
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
+    target_angle: float = Field(default=90.0, json_schema_extra={"example": 90.0})
+    current_reps: int = Field(default=0, json_schema_extra={"example": 5})
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
 
 
 class PoseEvaluationResponse(BaseModel):
@@ -38,14 +39,14 @@ class PoseEvaluationResponse(BaseModel):
 
 
 class SessionLogRequest(BaseModel):
-    patient_id: str = Field(default="PAT-9842", example="PAT-9842")
-    exercise_name: str = Field(..., example="Right Shoulder Abduction (Post-Stroke)")
-    target_angle: float = Field(default=90.0, example=90.0)
-    achieved_angle: float = Field(..., example=86.5)
-    rom_percentage: float = Field(..., example=96.1)
-    reps_completed: int = Field(..., example=12)
+    patient_id: str = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    exercise_name: str = Field(..., json_schema_extra={"example": "Right Shoulder Abduction (Post-Stroke)"})
+    target_angle: float = Field(default=90.0, json_schema_extra={"example": 90.0})
+    achieved_angle: float = Field(..., json_schema_extra={"example": 86.5})
+    rom_percentage: float = Field(..., json_schema_extra={"example": 96.1})
+    reps_completed: int = Field(..., json_schema_extra={"example": 12})
     compensatory_flags: List[str] = Field(default_factory=list)
-    duration_seconds: int = Field(default=180, example=180)
+    duration_seconds: int = Field(default=180, json_schema_extra={"example": 180})
     feedback_summary: str = Field(default="Good control, steady progression.")
 
 
@@ -172,34 +173,36 @@ async def evaluate_pose(request: PoseEvaluationRequest):
 @router.post("/log-session", summary="Save Completed Physical Therapy Session")
 async def log_session(request: SessionLogRequest):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    session_id = f"REHAB-{int(time.time())}"
+    session_id = f"REHAB-{int(time.time())}-{uuid.uuid4().hex[:6].upper()}"
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     trend = "POSITIVE_RECOVERY" if request.rom_percentage >= 85 else "MAINTENANCE"
 
-    cursor.execute("""
-        INSERT INTO rehab_sessions (
-            id, patient_id, exercise_name, target_angle, achieved_angle,
-            rom_percentage, reps_completed, compensatory_flags, duration_seconds,
-            recovery_trend, feedback_summary, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        session_id,
-        request.patient_id,
-        request.exercise_name,
-        request.target_angle,
-        request.achieved_angle,
-        request.rom_percentage,
-        request.reps_completed,
-        json.dumps(request.compensatory_flags),
-        request.duration_seconds,
-        trend,
-        request.feedback_summary,
-        now_iso,
-    ))
-    conn.commit()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT INTO rehab_sessions (
+                id, patient_id, exercise_name, target_angle, achieved_angle,
+                rom_percentage, reps_completed, compensatory_flags, duration_seconds,
+                recovery_trend, feedback_summary, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            session_id,
+            request.patient_id,
+            request.exercise_name,
+            request.target_angle,
+            request.achieved_angle,
+            request.rom_percentage,
+            request.reps_completed,
+            json.dumps(request.compensatory_flags),
+            request.duration_seconds,
+            trend,
+            request.feedback_summary,
+            now_iso,
+        ))
+        conn.commit()
+    finally:
+        conn.close()
 
     return {
         "status": "success",
@@ -212,17 +215,19 @@ async def log_session(request: SessionLogRequest):
 @router.get("/history/{patient_id}", summary="Get Rehabilitation Recovery Curves")
 async def get_history(patient_id: str):
     conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT id, exercise_name, target_angle, achieved_angle, rom_percentage,
-               reps_completed, compensatory_flags, duration_seconds, recovery_trend,
-               feedback_summary, created_at
-        FROM rehab_sessions
-        WHERE patient_id = ?
-        ORDER BY created_at DESC LIMIT 10
-    """, (patient_id,))
-    rows = cursor.fetchall()
-    conn.close()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, exercise_name, target_angle, achieved_angle, rom_percentage,
+                   reps_completed, compensatory_flags, duration_seconds, recovery_trend,
+                   feedback_summary, created_at
+            FROM rehab_sessions
+            WHERE patient_id = ?
+            ORDER BY created_at DESC LIMIT 10
+        """, (patient_id,))
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
 
     return [
         {

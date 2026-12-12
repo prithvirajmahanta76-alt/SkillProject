@@ -58,38 +58,38 @@ VOICE_MAP: Dict[str, str] = {
 
 
 class TTSRequest(BaseModel):
-    text: str = Field(..., description="Text string to synthesize to voice", example="कृपया यहाँ बैठिए, डॉक्टर आ रहे हैं।")
+    text: str = Field(..., description="Text string to synthesize to voice", json_schema_extra={"example": "कृपया यहाँ बैठिए, डॉक्टर आ रहे हैं।"})
     language: str = Field(
         default="hi-IN",
         description="Regional Indian language: 'en-IN', 'hi-IN', 'or-IN', 'te-IN'",
-        example="hi-IN",
+        json_schema_extra={"example": "hi-IN"},
     )
-    voice_gender: Optional[str] = Field(default="FEMALE", example="FEMALE")
-    speech_rate: Optional[float] = Field(default=1.0, description="Speed multiplier (0.5 to 2.0)", example=1.0)
+    voice_gender: Optional[str] = Field(default="FEMALE", json_schema_extra={"example": "FEMALE"})
+    speech_rate: Optional[float] = Field(default=1.0, description="Speed multiplier (0.5 to 2.0)", json_schema_extra={"example": 1.0})
     phonetic_text: Optional[str] = Field(default=None, description="Optional romanized phonetic fallback")
 
 
 class TTSResponse(BaseModel):
-    text: str = Field(..., example="Doctor, I am experiencing severe stomach pain.")
-    language: str = Field(..., example="en-IN")
-    audio_format: str = Field(..., example="audio/mp3")
-    duration_seconds: float = Field(..., example=2.8)
+    text: str = Field(..., json_schema_extra={"example": "Doctor, I am experiencing severe stomach pain."})
+    language: str = Field(..., json_schema_extra={"example": "en-IN"})
+    audio_format: str = Field(..., json_schema_extra={"example": "audio/mp3"})
+    duration_seconds: float = Field(..., json_schema_extra={"example": 2.8})
     audio_url: Optional[str] = Field(default=None)
     audio_base64: Optional[str] = Field(default=None, description="Base64 encoded real MP3 audio stream")
-    voice_used: str = Field(..., example="hi-IN-MadhurNeural")
+    voice_used: str = Field(..., json_schema_extra={"example": "hi-IN-MadhurNeural"})
     is_live_audio: bool = Field(default=True, description="True if synthesized neural speech, False if offline fallback")
 
 
 class STTRequest(BaseModel):
     audio_base64: str = Field(..., description="Base64 encoded audio recording from microphone stream")
-    language: str = Field(default="en-IN", example="en-IN")
+    language: str = Field(default="en-IN", json_schema_extra={"example": "en-IN"})
 
 
 class STTResponse(BaseModel):
-    transcript: str = Field(..., example="Where does it hurt? Please take a seat.")
-    confidence: float = Field(..., example=0.954)
-    detected_language: str = Field(..., example="en-IN")
-    word_count: int = Field(..., example=8)
+    transcript: str = Field(..., json_schema_extra={"example": "Where does it hurt? Please take a seat."})
+    confidence: float = Field(..., json_schema_extra={"example": 0.954})
+    detected_language: str = Field(..., json_schema_extra={"example": "en-IN"})
+    word_count: int = Field(..., json_schema_extra={"example": 8})
 
 
 # Comprehensive Clinical Indian Sign Language (ISL) Video & Pose Dictionary
@@ -153,26 +153,26 @@ def _get_sign_landmarks_21(sign_word: str) -> List[List[float]]:
 
 
 class SignClipItem(BaseModel):
-    word: str = Field(..., example="PAIN")
-    matched_type: str = Field(..., example="exact")
-    video_url: str = Field(..., example="/assets/signs/pain.mp4")
-    category: str = Field(default="general", example="symptom")
-    duration_ms: int = Field(..., example=1000)
-    transition_delay_ms: int = Field(default=150, example=150)
+    word: str = Field(..., json_schema_extra={"example": "PAIN"})
+    matched_type: str = Field(..., json_schema_extra={"example": "exact"})
+    video_url: str = Field(..., json_schema_extra={"example": "/assets/signs/pain.mp4"})
+    category: str = Field(default="general", json_schema_extra={"example": "symptom"})
+    duration_ms: int = Field(..., json_schema_extra={"example": 1000})
+    transition_delay_ms: int = Field(default=150, json_schema_extra={"example": 150})
     hand_landmarks: List[List[float]] = Field(default_factory=list, description="21 canonical [x, y, z] hand keypoints for avatar rendering")
 
 
 class SignSequenceRequest(BaseModel):
-    text: str = Field(..., example="Take one tablet of medicine after food in the morning.")
-    language: str = Field(default="en-IN", example="en-IN")
+    text: str = Field(..., json_schema_extra={"example": "Take one tablet of medicine after food in the morning."})
+    language: str = Field(default="en-IN", json_schema_extra={"example": "en-IN"})
 
 
 class SignSequenceResponse(BaseModel):
-    source_text: str = Field(..., example="Take one tablet of medicine after food in the morning.")
-    isl_grammatical_gloss: str = Field(..., example="FOOD AFTER MORNING MEDICINE TABLET 1")
-    tokens: List[str] = Field(..., example=["FOOD", "AFTER", "MORNING", "MEDICINE", "TABLET", "1"])
+    source_text: str = Field(..., json_schema_extra={"example": "Take one tablet of medicine after food in the morning."})
+    isl_grammatical_gloss: str = Field(..., json_schema_extra={"example": "FOOD AFTER MORNING MEDICINE TABLET 1"})
+    tokens: List[str] = Field(..., json_schema_extra={"example": ["FOOD", "AFTER", "MORNING", "MEDICINE", "TABLET", "1"]})
     clips: List[SignClipItem]
-    total_duration_ms: int = Field(..., example=5250)
+    total_duration_ms: int = Field(..., json_schema_extra={"example": 5250})
 
 
 @router.post(
@@ -412,42 +412,42 @@ async def get_sign_dictionary():
 # =====================================================================
 
 class AcousticMetrics(BaseModel):
-    spectral_centroid_hz: float = Field(..., example=2480.5)
-    zero_crossing_rate: float = Field(..., example=0.185)
-    pitch_jitter_percent: float = Field(..., example=1.42)
-    harmonic_to_noise_ratio_db: float = Field(..., example=14.8)
+    spectral_centroid_hz: float = Field(..., json_schema_extra={"example": 2480.5})
+    zero_crossing_rate: float = Field(..., json_schema_extra={"example": 0.185})
+    pitch_jitter_percent: float = Field(..., json_schema_extra={"example": 1.42})
+    harmonic_to_noise_ratio_db: float = Field(..., json_schema_extra={"example": 14.8})
 
 
 class CoughAnalysisRequest(BaseModel):
     audio_base64: Optional[str] = Field(
         default=None,
         description="Base64 encoded WAV/PCM audio stream from kiosk microphone",
-        example="data:audio/wav;base64,UklGRiQAAABXQVZF...",
+        json_schema_extra={"example": "data:audio/wav;base64,UklGRiQAAABXQVZF..."},
     )
-    sample_rate_hz: Optional[int] = Field(default=16000, example=16000)
-    duration_seconds: Optional[float] = Field(default=2.5, example=2.5)
-    patient_id: Optional[str] = Field(default="PAT-9842", example="PAT-9842")
-    known_chronic_condition: Optional[str] = Field(default=None, example="Mild Bronchial Asthma")
+    sample_rate_hz: Optional[int] = Field(default=16000, json_schema_extra={"example": 16000})
+    duration_seconds: Optional[float] = Field(default=2.5, json_schema_extra={"example": 2.5})
+    patient_id: Optional[str] = Field(default="PAT-9842", json_schema_extra={"example": "PAT-9842"})
+    known_chronic_condition: Optional[str] = Field(default=None, json_schema_extra={"example": "Mild Bronchial Asthma"})
     measured_spectral_centroid_hz: Optional[float] = Field(default=None, description="Live mic FFT spectral centroid in Hz")
     measured_zcr: Optional[float] = Field(default=None, description="Live mic zero-crossing rate [0.0, 1.0]")
     simulation_preset: Optional[str] = Field(
         default="WHEEZE_ASTHMA",
         description="Fallback clinical archetype if mic audio is absent: 'WHEEZE_ASTHMA', 'WET_COUGH_BRONCHITIS', 'DRY_ALLERGIC', 'NORMAL'",
-        example="WHEEZE_ASTHMA",
+        json_schema_extra={"example": "WHEEZE_ASTHMA"},
     )
 
 
 class CoughAnalysisResponse(BaseModel):
-    biomarker_detected: str = Field(..., example="WHEEZING_STRIDOR (Bronchospasm Detected)")
-    confidence: float = Field(..., example=0.948)
+    biomarker_detected: str = Field(..., json_schema_extra={"example": "WHEEZING_STRIDOR (Bronchospasm Detected)"})
+    confidence: float = Field(..., json_schema_extra={"example": 0.948})
     acoustic_features: AcousticMetrics
-    clinical_correlation: str = Field(..., example="Acoustic wheeze correlates with patient's documented Bronchial Asthma history.")
-    icd10_code: str = Field(..., example="J45.901 (Unspecified asthma with acute exacerbation)")
-    snomed_ct_id: str = Field(..., example="56018004 (Wheezing)")
-    triage_urgency: str = Field(..., example="HIGH")
+    clinical_correlation: str = Field(..., json_schema_extra={"example": "Acoustic wheeze correlates with patient's documented Bronchial Asthma history."})
+    icd10_code: str = Field(..., json_schema_extra={"example": "J45.901 (Unspecified asthma with acute exacerbation)"})
+    snomed_ct_id: str = Field(..., json_schema_extra={"example": "56018004 (Wheezing)"})
+    triage_urgency: str = Field(..., json_schema_extra={"example": "HIGH"})
     actionable_clinical_guidance: str = Field(
         ...,
-        example="Immediate bedside assessment; prepare nebulized Salbutamol / Ipratropium bronchodilator.",
+        json_schema_extra={"example": "Immediate bedside assessment; prepare nebulized Salbutamol / Ipratropium bronchodilator."},
     )
     analysis_source: str = Field(default="live_microphone_dsp", description="'live_microphone_dsp' or 'preset_simulation'")
 

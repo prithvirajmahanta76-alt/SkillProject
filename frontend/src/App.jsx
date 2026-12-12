@@ -84,12 +84,15 @@ export default function App() {
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [phoneticText, setPhoneticText] = useState('Doctor sahab, mere pet mein bahut tez dard ho raha hai.');
 
-  const handlePlayAudio = async (textToPlay, rate = 1.0) => {
+  const handlePlayAudio = async (textToPlay, rate = 1.0, forceReplay = false) => {
     if (!textToPlay) return;
-    if (isPlayingAudio) {
+    if (isPlayingAudio && !forceReplay) {
       stopAudioPlayback();
       setIsPlayingAudio(false);
       return;
+    }
+    if (forceReplay) {
+      stopAudioPlayback();
     }
     setIsPlayingAudio(true);
     try {
@@ -108,7 +111,18 @@ export default function App() {
   const [showPatientModal, setShowPatientModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [deploymentProfile, setDeploymentProfile] = useState('all');
-  const [highContrastMode, setHighContrastMode] = useState(false);
+  const [highContrastMode, setHighContrastMode] = useState(() => {
+    try {
+      return localStorage.getItem('signbridge_wcag_aaa') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('signbridge_wcag_aaa', highContrastMode ? '1' : '0');
+    } catch { /* ignore storage errors */ }
+  }, [highContrastMode]);
   const [authSession, setAuthSession] = useState(() => {
     try {
       const saved = localStorage.getItem('signbridge_auth_session');
@@ -168,21 +182,56 @@ export default function App() {
     })),
   });
 
+  const handleSelectPatient = async (patient) => {
+    setActivePatient(patient);
+    setClinicalSafetyAlert(null);
+    setVisionResult(null);
+    setDdiResult(null);
+    setCoughResult(null);
+    setActiveSlipData(null);
+    if (patient?.id === 'PAT-9842') {
+      setCurrentConsultId('OPD-CIVIL-1794156577');
+    } else {
+      setCurrentConsultId('');
+    }
+    try {
+      const history = await api.getPatientConsultations(patient.id);
+      if (Array.isArray(history) && history.length > 0 && history[0]?.consultation_id) {
+        setCurrentConsultId(history[0].consultation_id);
+      }
+    } catch { /* keep clean state if offline */ }
+  };
+
   const handleOpenCurrentOpdSlip = async () => {
     try {
-      const slip = await api.getConsultationSlip(currentConsultId);
-      if (slip && slip.patient_name === activePatient.name) {
+      let slip = null;
+      if (currentConsultId) {
+        try {
+          const candidate = await api.getConsultationSlip(currentConsultId);
+          if (candidate && candidate.patient_name === activePatient.name) {
+            slip = candidate;
+          }
+        } catch { /* ignore if not persisted */ }
+      }
+      if (!slip && activePatient?.id) {
+        const history = await api.getPatientConsultations(activePatient.id);
+        if (Array.isArray(history) && history.length > 0 && history[0]?.consultation_id) {
+          slip = await api.getConsultationSlip(history[0].consultation_id);
+          setCurrentConsultId(history[0].consultation_id);
+        }
+      }
+      if (slip) {
         setActiveSlipData(mapSlipToModalData(slip));
       } else {
         setActiveSlipData({
           hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
-          opdId: currentConsultId,
+          opdId: currentConsultId || `DRAFT-${activePatient.id}`,
           date: new Date().toLocaleString('en-IN'),
           patientName: activePatient.name,
           ageGender: `${activePatient.age || 28} Yrs / ${activePatient.blood_group || 'O+'}`,
           abhaNumber: activePatient.abha_id,
           ward: 'General Medicine OPD - Unit 4',
-          doctor: 'Dr. Anjali Mishra (MD, General Medicine)',
+          doctor: authSession?.role === 'clinician' ? authSession.actor_name : 'Dr. Anjali Mishra (MD, General Medicine)',
           chiefComplaints: synthesizedText,
           regionalComplaint: translatedResult,
           icd10: accumulatedTokens.includes('FEVER') ? 'R50.9 (Fever)' : 'R10.9 (Acute Abdominal Pain)',
@@ -190,10 +239,9 @@ export default function App() {
           allergies: activePatient.allergies?.length
             ? `DOCUMENTED ALLERGIES: ${activePatient.allergies.join(', ')}`
             : 'CLEARED (No Known Allergies)',
-          medications: [
-            { name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet before breakfast', duration: '5 Days' },
-            { name: 'Tab. Dolo 650 (Paracetamol)', dosage: '1 tablet twice daily SOS', duration: '3 Days' },
-          ],
+          medications: prescribedDrug.trim()
+            ? [{ name: prescribedDrug.trim(), dosage: 'As directed', duration: '5 Days' }]
+            : [{ name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet before breakfast', duration: '5 Days' }],
         });
       }
     } catch {
@@ -913,6 +961,7 @@ export default function App() {
           {/* WING 2: AMBIENT CLINICAL SCRIBE & FRAUD FIREWALL (SILENT AUDIT) */}
           {activeTab === 'scribe' && (
             <AmbientScribe
+              key={activePatient.id}
               activePatient={activePatient}
               currentConsultId={currentConsultId}
               isPlayingAudio={isPlayingAudio}
@@ -922,12 +971,12 @@ export default function App() {
 
           {/* WING 3: PHYSICAL THERAPY & STROKE REHAB DIGITAL TWIN (NEUROGAIT) */}
           {activeTab === 'rehab' && (
-            <RehabDigitalTwin activePatient={activePatient} handlePlayAudio={handlePlayAudio} />
+            <RehabDigitalTwin key={activePatient.id} activePatient={activePatient} handlePlayAudio={handlePlayAudio} />
           )}
 
           {/* WING 4: MEDICO-LEGAL, AYUSHMAN & DISABILITY RIGHTS DESK (JAN NYAYA) */}
           {activeTab === 'civic' && (
-            <CivicLegalDesk activePatient={activePatient} selectedLanguage={selectedLanguage} />
+            <CivicLegalDesk key={activePatient.id} activePatient={activePatient} selectedLanguage={selectedLanguage} />
           )}
 
           {/* WING 5: TACTICAL DISASTER & OFFLINE MESH TRIAGE (DISASTER MESH) */}
@@ -1106,7 +1155,7 @@ export default function App() {
         secondaryText={synthesizedText}
         language={LANGUAGES.find((l) => l.code === selectedLanguage)?.name || 'Hindi'}
         isPlaying={isPlayingAudio}
-        onReplayAudio={() => handlePlayAudio(translatedResult)}
+        onReplayAudio={() => handlePlayAudio(translatedResult, 1.0, true)}
       />
 
       {/* MODAL 1: 3D FLIPPABLE OFFICIAL ABHA SMART CARD */}
@@ -1143,7 +1192,7 @@ export default function App() {
       {showPatientModal && (
         <PatientRegistryModal
           activePatient={activePatient}
-          onSelectPatient={(p) => setActivePatient(p)}
+          onSelectPatient={handleSelectPatient}
           onClose={() => setShowPatientModal(false)}
         />
       )}
