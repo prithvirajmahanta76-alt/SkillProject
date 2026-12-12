@@ -377,7 +377,6 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
       setIsLiveMode(true);
       connectWS();
       await initMediaPipe();
-      if (onSignDetected) onSignDetected(detectedSign);
     } catch (err) {
       console.warn('Webcam access error:', err);
       setCameraError(

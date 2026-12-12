@@ -50,6 +50,9 @@ export default function HospitalKiosk({
   handleSaveConsultationAndOpenSlip,
   isSavingConsult,
   selectedLanguage = 'hi-IN',
+  prescribedDrug = 'Pantocid 40',
+  setPrescribedDrug,
+  clinicalSafetyAlert = null,
 }) {
   const [activeClipIndex, setActiveClipIndex] = useState(-1);
   const [isPlayingSequence, setIsPlayingSequence] = useState(false);
@@ -619,7 +622,7 @@ export default function HospitalKiosk({
                   type="button"
                   onClick={() => {
                     setDoctorSpeechInput(prompt.text);
-                    handleDoctorToGloss();
+                    handleDoctorToGloss(prompt.text);
                   }}
                   style={{
                     padding: '9px 12px',
@@ -773,6 +776,48 @@ export default function HospitalKiosk({
               activeClipIndex={activeClipIndex}
             />
           </div>
+
+          {/* Prescribed Medication Input & Cross-Reactivity Allergy Alert */}
+          {setPrescribedDrug && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px 14px', borderRadius: '10px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <label htmlFor="kiosk-rx-input" style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                  Prescribed Medication (Allergy Guard Checked)
+                </label>
+                <select
+                  aria-label="Quick Rx preset"
+                  value={['Pantocid 40', 'Dolo 650', 'Azithral 500', 'Amoxicillin 500mg', 'Cefixime 200mg'].includes(prescribedDrug) ? prescribedDrug : ''}
+                  onChange={(e) => e.target.value && setPrescribedDrug(e.target.value)}
+                  style={{ fontSize: '11px', padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-strong)', background: '#FFFFFF', color: 'var(--text-primary)' }}
+                >
+                  <option value="">Presets...</option>
+                  <option value="Pantocid 40">Pantocid 40 (Safe)</option>
+                  <option value="Dolo 650">Dolo 650 (Safe)</option>
+                  <option value="Azithral 500">Azithral 500 (Macrolide)</option>
+                  <option value="Amoxicillin 500mg">Amoxicillin 500mg (Penicillin)</option>
+                  <option value="Cefixime 200mg">Cefixime 200mg (Cross-Reactive)</option>
+                </select>
+              </div>
+              <input
+                id="kiosk-rx-input"
+                type="text"
+                value={prescribedDrug}
+                onChange={(e) => setPrescribedDrug(e.target.value)}
+                placeholder="Enter prescribed drug (e.g. Dolo 650, Amoxicillin 500mg)..."
+                style={{ padding: '9px 12px', borderRadius: '8px', background: '#FFFFFF', border: '1px solid var(--border-strong)', color: 'var(--text-primary)', fontSize: '13px' }}
+              />
+              {clinicalSafetyAlert?.has_allergy_conflict && (
+                <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: '12px', fontWeight: '700' }}>
+                  ALLERGY ALERT ({clinicalSafetyAlert.severity}): {clinicalSafetyAlert.alert_summary}
+                  {clinicalSafetyAlert.safe_clinical_alternative && (
+                    <div style={{ fontWeight: '600', marginTop: '4px', color: '#7F1D1D' }}>
+                      Alternative: {clinicalSafetyAlert.safe_clinical_alternative}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Save Real Consultation & Issue Dynamic OPD Slip */}
           {handleSaveConsultationAndOpenSlip && (

@@ -133,6 +133,16 @@ export default function App() {
   const [isSavingConsult, setIsSavingConsult] = useState(false);
   const [impactData, setImpactData] = useState(null);
   const [loadingImpact, setLoadingImpact] = useState(false);
+  const [prescribedDrug, setPrescribedDrug] = useState('Pantocid 40');
+  const [clinicalSafetyAlert, setClinicalSafetyAlert] = useState(null);
+
+  useEffect(() => {
+    const onAuthExpired = () => {
+      setAuthSession({ role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' });
+    };
+    window.addEventListener('signbridge-auth-expired', onAuthExpired);
+    return () => window.removeEventListener('signbridge-auth-expired', onAuthExpired);
+  }, []);
 
   const mapSlipToModalData = (slip) => ({
     hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
@@ -206,6 +216,9 @@ export default function App() {
       isl_gloss_tokens: accumulatedTokens,
       icd10_code: icdCode,
       snomed_ct_id: hasFever ? '386661006' : '21522001',
+      prescribed_medicines: prescribedDrug.trim()
+        ? [{ name: prescribedDrug.trim(), dosage: 'As directed', duration: '5 days', instructions: 'Take as advised by clinician' }]
+        : undefined,
       clinical_notes: `Recorded live via SignBridge Kiosk. Active patient ${activePatient.name} (${activePatient.id}).`,
     };
 
@@ -377,9 +390,16 @@ export default function App() {
     const tokensToUse = Array.isArray(tokensOverride) ? tokensOverride : accumulatedTokens;
     try {
       const langShort = selectedLanguage.split('-')[0];
-      const result = await api.synthesizeSentence(tokensToUse, langShort, 'emergency_room', activePatient.id);
+      const result = await api.synthesizeSentence(
+        tokensToUse,
+        langShort,
+        'emergency_room',
+        activePatient.id,
+        prescribedDrug.trim() || null
+      );
       setSynthesizedText(result.natural_sentence);
       setTranslatedResult(result.translated_text);
+      setClinicalSafetyAlert(result.clinical_safety_alert || null);
       if (result.phonetic_pronunciation) {
         setPhoneticText(result.phonetic_pronunciation);
       }
@@ -400,15 +420,16 @@ export default function App() {
   };
 
   // Convert Doctor voice to Sign Glosses (Two-Way Sequencer)
-  const handleDoctorToGloss = async () => {
+  const handleDoctorToGloss = async (textOverride = null) => {
+    const queryText = typeof textOverride === 'string' ? textOverride : doctorSpeechInput;
     try {
-      const result = await api.tokenizeSignSequence(doctorSpeechInput, selectedLanguage);
+      const result = await api.tokenizeSignSequence(queryText, selectedLanguage);
       if (result && result.tokens && result.tokens.length > 0) {
         setDoctorGlosses(result.tokens);
         setDoctorSignClips(result.clips || []);
         setDoctorGrammarGloss(result.isl_grammatical_gloss || result.tokens.join(' '));
       } else {
-        const fallbackRes = await api.textToGloss(doctorSpeechInput);
+        const fallbackRes = await api.textToGloss(queryText);
         setDoctorGlosses(fallbackRes.gloss_sequence || ['YOU', 'HURT', 'WHERE', 'SIT', 'PLEASE']);
       }
     } catch {
@@ -883,6 +904,9 @@ export default function App() {
               handleSaveConsultationAndOpenSlip={handleSaveConsultationAndOpenSlip}
               isSavingConsult={isSavingConsult}
               selectedLanguage={selectedLanguage}
+              prescribedDrug={prescribedDrug}
+              setPrescribedDrug={setPrescribedDrug}
+              clinicalSafetyAlert={clinicalSafetyAlert}
             />
           )}
 

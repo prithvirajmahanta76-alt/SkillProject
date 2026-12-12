@@ -131,15 +131,15 @@ export default function SosGrid({
     setSosActive(true);
     hasAnnouncedRef.current = false;
     setDispatchLines([]);
-    handleTriggerSOS(type);
 
-    // 5-second grace cancellation window
+    // 5-second grace cancellation window — only dispatch after countdown completes
     setCancelCountdown(5);
     if (cancelTimerRef.current) clearInterval(cancelTimerRef.current);
     cancelTimerRef.current = setInterval(() => {
       setCancelCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(cancelTimerRef.current);
+          handleTriggerSOS(type);
           return null;
         }
         return prev - 1;

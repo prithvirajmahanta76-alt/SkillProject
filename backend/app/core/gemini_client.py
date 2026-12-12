@@ -1,6 +1,6 @@
 import json
 from typing import Optional
-import google.generativeai as genai
+from google import genai
 
 from app.core.config import settings
 
@@ -26,9 +26,11 @@ def generate_clinical_json(prompt: str) -> Optional[dict]:
     if len(api_key) < 10:
         return None
     try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(settings.GEMINI_MODEL)
-        resp = model.generate_content(prompt)
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=prompt,
+        )
         return extract_json_payload(resp.text or "")
     except Exception:
         return None

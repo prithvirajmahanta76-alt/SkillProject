@@ -37,12 +37,22 @@ _load_calibration()
 
 def get_model():
     global _MODEL_DATA
-    if _MODEL_DATA is None and os.path.exists(_MODEL_PATH):
-        try:
-            with open(_MODEL_PATH, "rb") as f:
-                _MODEL_DATA = pickle.load(f)
-        except Exception as e:
-            print(f"Warning: Failed to load gesture model: {e}")
+    if _MODEL_DATA is None:
+        if os.path.exists(_MODEL_PATH):
+            try:
+                with open(_MODEL_PATH, "rb") as f:
+                    _MODEL_DATA = pickle.load(f)
+            except Exception as e:
+                print(f"Warning: Failed to load gesture model ({e}). Retraining for current scikit-learn...")
+                _MODEL_DATA = None
+        if _MODEL_DATA is None:
+            try:
+                from app.ml.train_model import train_baseline_model
+                train_baseline_model(_MODEL_PATH)
+                with open(_MODEL_PATH, "rb") as f:
+                    _MODEL_DATA = pickle.load(f)
+            except Exception as e:
+                print(f"Warning: Failed to retrain gesture model: {e}")
     return _MODEL_DATA
 
 

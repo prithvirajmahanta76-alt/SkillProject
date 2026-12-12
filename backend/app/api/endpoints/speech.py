@@ -266,15 +266,18 @@ async def speech_to_text(request: STTRequest) -> STTResponse:
         and "dummy" not in request.audio_base64.lower()
     ):
         try:
-            import google.generativeai as genai
+            from google import genai
+            from google.genai import types
             mime_type, audio_bytes = _decode_audio_b64(request.audio_base64)
-            genai.configure(api_key=settings.GEMINI_API_KEY)
-            model = genai.GenerativeModel(settings.GEMINI_MODEL)
+            client = genai.Client(api_key=settings.GEMINI_API_KEY)
             prompt = (
                 f"Transcribe this clinical medical audio accurately in {request.language}. "
                 "Return ONLY the clean verbatim transcript text without commentary."
             )
-            resp = model.generate_content([prompt, {"mime_type": mime_type, "data": audio_bytes}])
+            resp = client.models.generate_content(
+                model=settings.GEMINI_MODEL,
+                contents=[prompt, types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)],
+            )
             transcript_text = (resp.text or "").strip().strip('"')
             if transcript_text:
                 return STTResponse(

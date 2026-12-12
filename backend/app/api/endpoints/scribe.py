@@ -4,7 +4,6 @@ import time
 import hashlib
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, HTTPException, status
-import google.generativeai as genai
 from pydantic import BaseModel, Field
 
 from app.api.endpoints.consultation import get_db_connection, get_patient_profile_by_id

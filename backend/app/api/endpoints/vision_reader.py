@@ -5,7 +5,8 @@ import datetime
 import time as _time
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, status
-import google.generativeai as genai
+from google import genai
+from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts
@@ -203,8 +204,7 @@ def _scan_medicine_with_gemini(image_base64: str, preferred_language: str) -> Op
 
     try:
         mime_type, raw_bytes = _clean_base64(image_base64)
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(settings.GEMINI_MODEL)
+        client = genai.Client(api_key=api_key)
 
         prompt = f"""You are the SignBridge Universal Medicine Scanner designed for blind and visually impaired patients in India.
 Analyze this medicine packaging / strip / prescription.
@@ -224,8 +224,11 @@ Respond strictly in pure JSON format:
   "confidence": 0.96
 }}"""
 
-        image_part = {"mime_type": mime_type, "data": raw_bytes}
-        response = model.generate_content([prompt, image_part])
+        image_part = types.Part.from_bytes(data=raw_bytes, mime_type=mime_type)
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=[prompt, image_part],
+        )
 
         raw_text = response.text.strip()
         if raw_text.startswith("```json"):
@@ -247,8 +250,7 @@ def _scan_signboard_with_gemini(image_base64: str, preferred_language: str) -> O
 
     try:
         mime_type, raw_bytes = _clean_base64(image_base64)
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel(settings.GEMINI_MODEL)
+        client = genai.Client(api_key=api_key)
 
         prompt = f"""You are the SignBridge Universal Hospital Navigation Scanner for blind and elderly patients.
 Analyze this image of a hospital corridor, door, or directional signboard.
@@ -268,8 +270,11 @@ Respond strictly in pure JSON format:
   "emergency_facility": true
 }}"""
 
-        image_part = {"mime_type": mime_type, "data": raw_bytes}
-        response = model.generate_content([prompt, image_part])
+        image_part = types.Part.from_bytes(data=raw_bytes, mime_type=mime_type)
+        response = client.models.generate_content(
+            model=settings.GEMINI_MODEL,
+            contents=[prompt, image_part],
+        )
 
         raw_text = response.text.strip()
         if raw_text.startswith("```json"):

@@ -38,12 +38,22 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
-// Production Resiliency: Automatic Exponential Backoff Retry on Transient Network Failures
+// Production Resiliency: Automatic Exponential Backoff Retry on Transient Network Failures & 401 Token Cleanup
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const config = error.config;
     if (!config) return Promise.reject(error);
+
+    if (error.response && error.response.status === 401) {
+      try {
+        localStorage.removeItem('signbridge_auth_token');
+        localStorage.removeItem('signbridge_auth_session');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('signbridge-auth-expired'));
+        }
+      } catch { /* ignore storage errors */ }
+    }
 
     config.__retryCount = config.__retryCount || 0;
     const isTransient = !error.response || (error.response.status >= 502 && error.response.status <= 504);
@@ -92,13 +102,23 @@ export const api = {
   },
 
   // 2. Gemini Translation & Grammar Synthesizer
-  synthesizeSentence: async (tokens, targetLanguage = 'hi', medicalContext = 'emergency_room', patientId = 'PAT-9842') => {
-    const response = await client.post('/translate/synthesize', {
+  synthesizeSentence: async (
+    tokens,
+    targetLanguage = 'hi',
+    medicalContext = 'emergency_room',
+    patientId = 'PAT-9842',
+    doctorPrescribedDrug = null
+  ) => {
+    const payload = {
       tokens,
       target_language: targetLanguage,
       medical_context: medicalContext,
       patient_id: patientId,
-    });
+    };
+    if (doctorPrescribedDrug) {
+      payload.doctor_prescribed_drug = doctorPrescribedDrug;
+    }
+    const response = await client.post('/translate/synthesize', payload);
     return response.data;
   },
 

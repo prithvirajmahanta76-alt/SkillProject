@@ -42,11 +42,11 @@ export default function DeafMuteHub({
     // Symptoms & Emergencies
     { sign: 'PAIN', category: 'SYMPTOMS', label: 'Pain / दर्द', icon: '⚡', pose: 'Closed fist vibrating near affected site', urgency: 'high' },
     { sign: 'FEVER', category: 'SYMPTOMS', label: 'Fever / बुखार', icon: '🌡️', pose: 'Back of hand placed against forehead', urgency: 'medium' },
-    { sign: 'BREATHING', category: 'SYMPTOMS', label: 'Breathing Difficulty / सांस', icon: '🫁', pose: 'Both hands clutching upper chest', urgency: 'critical' },
+    { sign: 'BREATHE', category: 'SYMPTOMS', label: 'Breathing Difficulty / सांस', icon: '🫁', pose: 'Both hands clutching upper chest', urgency: 'critical' },
     { sign: 'CHEST_PAIN', category: 'SYMPTOMS', label: 'Chest Pain / सीने में दर्द', icon: '💔', pose: 'Tight fist clenched over sternum', urgency: 'critical' },
     { sign: 'DIZZY', category: 'SYMPTOMS', label: 'Dizzy / चक्कर', icon: '💫', pose: 'Index finger circling above temple', urgency: 'medium' },
     { sign: 'STOMACH', category: 'SYMPTOMS', label: 'Stomach / पेट', icon: '🩺', pose: 'Flat palm circular motion over abdomen', urgency: 'medium' },
-    { sign: 'BLEEDING', category: 'SYMPTOMS', label: 'Bleeding / खून', icon: '🩸', pose: 'Fingers fluttering downward from wound', urgency: 'critical' },
+    { sign: 'BLOOD', category: 'SYMPTOMS', label: 'Bleeding / खून', icon: '🩸', pose: 'Fingers fluttering downward from wound', urgency: 'critical' },
 
     // Clinical Requests
     { sign: 'DOCTOR', category: 'CLINICAL', label: 'Doctor / डॉक्टर', icon: '👨‍⚕️', pose: 'Two fingers tapping radial wrist pulse', urgency: 'medium' },
@@ -81,7 +81,7 @@ export default function DeafMuteHub({
   // 1-Tap Rapid Clinical Sentence Templates
   const QUICK_TEMPLATES = [
     { label: 'Severe Stomach Pain', tokens: ['I', 'STOMACH', 'PAIN'] },
-    { label: 'Cannot Breathe / Urgent', tokens: ['I', 'BREATHING', 'HELP'] },
+    { label: 'Cannot Breathe / Urgent', tokens: ['I', 'BREATHE', 'HELP'] },
     { label: 'Need Regular Pills', tokens: ['I', 'MEDICINE', 'PLEASE'] },
     { label: 'Need Restroom Assist', tokens: ['HELP', 'RESTROOM', 'WHEELCHAIR'] },
   ];
@@ -341,7 +341,7 @@ export default function DeafMuteHub({
           ) : (
             accumulatedTokens.map((token, idx) => {
               const isSubject = ['I', 'YOU', 'HE', 'SHE'].includes(token);
-              const isPredicate = ['PAIN', 'HURT', 'FEVER', 'HELP', 'BLEEDING'].includes(token);
+              const isPredicate = ['PAIN', 'HURT', 'FEVER', 'HELP', 'BLOOD', 'BREATHE'].includes(token);
               return (
                 <div
                   key={idx}

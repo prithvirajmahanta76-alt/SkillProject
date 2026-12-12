@@ -56,17 +56,17 @@ export default function TacticalMeshTriage() {
   const [livePeakHz, setLivePeakHz] = useState(null);
   const channelRef = useRef(null);
 
-  const evaluateTriage = useCallback(async () => {
+  const evaluateTriage = useCallback(async (overrides = {}) => {
     try {
       const res = await api.evaluateStartTriage({
-        casualty_tag: casualtyTag,
-        can_walk: canWalk,
-        spontaneous_breathing: spontaneousBreathing,
-        respiratory_rate: respiratoryRate,
-        radial_pulse_present: radialPulsePresent,
-        follows_simple_commands: followsCommands,
-        location_mesh_node: selectedNode,
-        acoustic_whistle_detected: !!acousticAlert,
+        casualty_tag: overrides.casualty_tag ?? casualtyTag,
+        can_walk: overrides.can_walk ?? canWalk,
+        spontaneous_breathing: overrides.spontaneous_breathing ?? spontaneousBreathing,
+        respiratory_rate: overrides.respiratory_rate ?? respiratoryRate,
+        radial_pulse_present: overrides.radial_pulse_present ?? radialPulsePresent,
+        follows_simple_commands: overrides.follows_simple_commands ?? followsCommands,
+        location_mesh_node: overrides.location_mesh_node ?? selectedNode,
+        acoustic_whistle_detected: overrides.acoustic_whistle_detected ?? !!acousticAlert,
       });
       setTriageResult(res);
     } catch (err) {
@@ -143,7 +143,7 @@ export default function TacticalMeshTriage() {
     try {
       const res = await api.detectAcousticSignal(measuredHz, measuredDb, 450);
       setAcousticAlert(res);
-      evaluateTriage();
+      evaluateTriage({ acoustic_whistle_detected: Boolean(res) });
     } catch (err) {
       console.warn('Acoustic detect fallback:', err);
     } finally {
@@ -309,8 +309,9 @@ export default function TacticalMeshTriage() {
             </div>
             <button
               onClick={() => {
-                setCanWalk(!canWalk);
-                setTimeout(evaluateTriage, 50);
+                const next = !canWalk;
+                setCanWalk(next);
+                evaluateTriage({ can_walk: next });
               }}
               style={{
                 padding: '6px 14px',
@@ -335,8 +336,9 @@ export default function TacticalMeshTriage() {
             </div>
             <button
               onClick={() => {
-                setSpontaneousBreathing(!spontaneousBreathing);
-                setTimeout(evaluateTriage, 50);
+                const next = !spontaneousBreathing;
+                setSpontaneousBreathing(next);
+                evaluateTriage({ spontaneous_breathing: next });
               }}
               style={{
                 padding: '6px 14px',
@@ -375,8 +377,9 @@ export default function TacticalMeshTriage() {
               max="45"
               value={respiratoryRate}
               onChange={(e) => {
-                setRespiratoryRate(Number(e.target.value));
-                setTimeout(evaluateTriage, 50);
+                const next = Number(e.target.value);
+                setRespiratoryRate(next);
+                evaluateTriage({ respiratory_rate: next });
               }}
               style={{ width: '100%', accentColor: respiratoryRate > 30 ? '#DC2626' : '#15803D' }}
             />
@@ -390,8 +393,9 @@ export default function TacticalMeshTriage() {
             </div>
             <button
               onClick={() => {
-                setRadialPulsePresent(!radialPulsePresent);
-                setTimeout(evaluateTriage, 50);
+                const next = !radialPulsePresent;
+                setRadialPulsePresent(next);
+                evaluateTriage({ radial_pulse_present: next });
               }}
               style={{
                 padding: '6px 14px',
@@ -416,8 +420,9 @@ export default function TacticalMeshTriage() {
             </div>
             <button
               onClick={() => {
-                setFollowsCommands(!followsCommands);
-                setTimeout(evaluateTriage, 50);
+                const next = !followsCommands;
+                setFollowsCommands(next);
+                evaluateTriage({ follows_simple_commands: next });
               }}
               style={{
                 padding: '6px 14px',

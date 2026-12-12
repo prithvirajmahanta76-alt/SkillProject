@@ -624,10 +624,38 @@ export default function BlindAssistant({
                 gap: '8px',
               }}
             >
-              <CheckCircle2 size={16} />
+              {visionResult.is_expired ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
               {visionResult.is_expired ? '🚨 CRITICAL: EXPIRED MEDICINE' : '✅ SAFE & UNEXPIRED'}
             </div>
           </div>
+
+          {/* Patient Allergy Contraindication & Clinical Warnings */}
+          {(visionResult.has_allergy_contraindication || (visionResult.warnings && visionResult.warnings.length > 0)) && (
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: '12px',
+                background: visionResult.has_allergy_contraindication ? 'rgba(220, 38, 38, 0.12)' : 'rgba(180, 83, 9, 0.08)',
+                border: `1.5px solid ${visionResult.has_allergy_contraindication ? '#DC2626' : 'rgba(180, 83, 9, 0.35)'}`,
+                color: visionResult.has_allergy_contraindication ? '#991B1B' : '#92400E',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '900', fontSize: '13px' }}>
+                <ShieldAlert size={18} />
+                {visionResult.has_allergy_contraindication
+                  ? 'CRITICAL ALLERGY CONTRAINDICATION DETECTED'
+                  : 'CLINICAL SAFETY WARNINGS'}
+              </div>
+              {Array.isArray(visionResult.warnings) && visionResult.warnings.map((w, idx) => (
+                <div key={idx} style={{ fontSize: '12px', fontWeight: '700', lineHeight: 1.4 }}>
+                  • {w}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Large-Print Spoken Summary & Audio Playback Engine */}
           <div

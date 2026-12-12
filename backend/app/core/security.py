@@ -86,11 +86,14 @@ def decode_access_token(token: str) -> Dict[str, Any]:
 
 
 def extract_optional_actor(authorization: Optional[str]) -> Dict[str, Any]:
-    """Parses Bearer token if supplied; falls back to anonymous Kiosk Terminal context."""
+    """Parses Bearer token if supplied; falls back to anonymous Kiosk Terminal context on missing/expired token."""
     if authorization and authorization.lower().startswith("bearer "):
         raw_token = authorization.split(" ", 1)[1].strip()
         if raw_token:
-            return decode_access_token(raw_token)
+            try:
+                return decode_access_token(raw_token)
+            except HTTPException:
+                pass
     return {
         "sub": "kiosk-terminal",
         "role": "kiosk",

@@ -2,7 +2,6 @@ import json
 import time
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, status
-import google.generativeai as genai
 from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts

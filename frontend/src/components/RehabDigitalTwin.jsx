@@ -128,6 +128,11 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
   const animRef = useRef(null);
   const lastApiCallRef = useRef(0);
   const repReadyRef = useRef(true);
+  const selectedProtocolRef = useRef(selectedProtocol);
+
+  useEffect(() => {
+    selectedProtocolRef.current = selectedProtocol;
+  }, [selectedProtocol]);
 
   const drawSkeleton = useCallback((angle, target) => {
     const canvas = canvasRef.current;
@@ -329,7 +334,8 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
           }
         });
 
-        const pts = PROTOCOL_POINTS[selectedProtocol.id] || [24, 12, 14];
+        const activeProto = selectedProtocolRef.current || PROTOCOLS[0];
+        const pts = PROTOCOL_POINTS[activeProto.id] || [24, 12, 14];
         const a = lms[pts[0]];
         const b = lms[pts[1]];
         const c = lms[pts[2]];
@@ -337,15 +343,15 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
           const angle = calcAngle3D(a, b, c);
           setCurrentAngle(angle);
 
-          if (angle >= selectedProtocol.target_angle * 0.9 && repReadyRef.current) {
+          if (angle >= activeProto.target_angle * 0.9 && repReadyRef.current) {
             repReadyRef.current = false;
             setRepsCompleted((prev) => prev + 1);
-          } else if (angle < selectedProtocol.target_angle * 0.55) {
+          } else if (angle < activeProto.target_angle * 0.55) {
             repReadyRef.current = true;
           }
 
           // Highlight active vertex
-          ctx.fillStyle = angle >= selectedProtocol.target_angle * 0.9 ? '#16A34A' : '#F59E0B';
+          ctx.fillStyle = angle >= activeProto.target_angle * 0.9 ? '#16A34A' : '#F59E0B';
           [a, b, c].forEach((pt) => {
             ctx.beginPath();
             ctx.arc(pt.x * w, pt.y * h, 7, 0, Math.PI * 2);
@@ -355,7 +361,7 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
           const now = Date.now();
           if (now - lastApiCallRef.current > 700) {
             lastApiCallRef.current = now;
-            api.evaluatePose(selectedProtocol.id, lms.slice(0, 33), selectedProtocol.target_angle, 0, activePatientId)
+            api.evaluatePose(activeProto.id, lms.slice(0, 33), activeProto.target_angle, 0, activePatientId)
               .then((evalRes) => {
                 if (evalRes) {
                   setCompensatoryFlags(evalRes.compensatory_flags || []);
