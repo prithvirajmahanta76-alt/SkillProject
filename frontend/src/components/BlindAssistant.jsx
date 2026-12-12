@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Eye,
   Volume2,
@@ -16,6 +16,7 @@ import {
   VideoOff,
   Upload,
 } from 'lucide-react';
+import api from '../services/api';
 
 /**
  * BlindAssistant
@@ -32,12 +33,15 @@ export default function BlindAssistant({
   ddiResult,
   isPlayingAudio,
   handlePlayAudio,
+  selectedLanguage = 'en-IN',
 }) {
   const [activeScanType, setActiveScanType] = useState('MEDICINE'); // 'MEDICINE' | 'CORRIDOR'
   const [autoScanEnabled, setAutoScanEnabled] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState('1.0x');
   const [smsSent, setSmsSent] = useState(false);
   const [selectedFacility, setSelectedFacility] = useState('EMERGENCY');
+  const [signboardResult, setSignboardResult] = useState(null);
+  const [isScanningSignboard, setIsScanningSignboard] = useState(false);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [capturedPreview, setCapturedPreview] = useState(null);
@@ -84,7 +88,7 @@ export default function BlindAssistant({
     }
   };
 
-  const captureAndScan = () => {
+  const captureAndScan = useCallback(() => {
     setActiveScanType('MEDICINE');
     if (isCameraActive && videoRef.current && canvasRef.current && videoRef.current.videoWidth > 0) {
       const canvas = canvasRef.current;
@@ -100,7 +104,18 @@ export default function BlindAssistant({
     } else {
       handleScanMedicine(null);
     }
-  };
+  }, [isCameraActive, capturedPreview, handleScanMedicine]);
+
+  // Debounced auto-capture loop when Auto-Capture & Live Camera are both active
+  useEffect(() => {
+    if (!autoScanEnabled || !isCameraActive || activeScanType !== 'MEDICINE' || isScanning) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      captureAndScan();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [autoScanEnabled, isCameraActive, activeScanType, isScanning, captureAndScan]);
 
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
@@ -158,6 +173,33 @@ export default function BlindAssistant({
   };
 
   const currentCorridor = CORRIDOR_FACILITIES[selectedFacility];
+
+  const handleScanSignboard = async (facilityId = selectedFacility, imageOverride = null) => {
+    setSelectedFacility(facilityId);
+    setActiveScanType('CORRIDOR');
+    setIsScanningSignboard(true);
+    let payloadImage = imageOverride;
+    if (!payloadImage && isCameraActive && videoRef.current && canvasRef.current && videoRef.current.videoWidth > 0) {
+      const canvas = canvasRef.current;
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      payloadImage = canvas.toDataURL('image/jpeg', 0.85);
+    }
+    const langShort = (selectedLanguage || 'en-IN').split('-')[0];
+    try {
+      const res = await api.scanSignboard(
+        payloadImage || `signboard_preset_${facilityId}`,
+        langShort
+      );
+      if (res) setSignboardResult(res);
+    } catch {
+      setSignboardResult(null);
+    } finally {
+      setIsScanningSignboard(false);
+    }
+  };
 
   const handleSendSms = () => {
     setSmsSent(true);
@@ -400,7 +442,7 @@ export default function BlindAssistant({
         {/* Toggle 2: Corridor Guide */}
         <button
           type="button"
-          onClick={() => setActiveScanType('CORRIDOR')}
+          onClick={() => handleScanSignboard(selectedFacility)}
           style={{
             padding: '24px',
             borderRadius: '18px',
@@ -936,7 +978,7 @@ export default function BlindAssistant({
                 <button
                   key={fac.id}
                   type="button"
-                  onClick={() => setSelectedFacility(fac.id)}
+                  onClick={() => handleScanSignboard(fac.id)}
                   style={{
                     padding: '10px 18px',
                     borderRadius: '12px',
@@ -968,37 +1010,60 @@ export default function BlindAssistant({
               gap: '14px',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ fontSize: '18px', fontWeight: '900', color: currentCorridor.color, display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Navigation size={22} /> {currentCorridor.facility}
+                <Navigation size={22} /> {signboardResult?.facility_type || currentCorridor.facility}
               </div>
-              <span
-                style={{
-                  padding: '6px 14px',
-                  borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.85)',
-                  border: '1px solid rgba(217, 180, 130, 0.5)',
-                  fontSize: '13px',
-                  fontWeight: '800',
-                  color: '#1C1917',
-                }}
-              >
-                {currentCorridor.distance}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => handleScanSignboard(selectedFacility)}
+                  disabled={isScanningSignboard}
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    background: '#0F766E',
+                    color: '#FFFFFF',
+                    fontSize: '12px',
+                    fontWeight: '800',
+                    cursor: isScanningSignboard ? 'wait' : 'pointer',
+                  }}
+                >
+                  {isScanningSignboard ? 'Scanning OCR...' : 'Scan Signboard OCR'}
+                </button>
+                <span
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    background: 'rgba(255, 255, 255, 0.85)',
+                    border: '1px solid rgba(217, 180, 130, 0.5)',
+                    fontSize: '13px',
+                    fontWeight: '800',
+                    color: '#1C1917',
+                  }}
+                >
+                  {currentCorridor.distance}
+                </span>
+              </div>
             </div>
 
             <div style={{ fontSize: '13px', color: '#78716C' }}>
-              <strong>OCR Sign Text:</strong> "{currentCorridor.sign_text}"
+              <strong>OCR Sign Text:</strong> "{signboardResult?.detected_text || currentCorridor.sign_text}"
+              {signboardResult?.directional_guidance && (
+                <div style={{ marginTop: '4px', color: '#0F766E', fontWeight: '700' }}>
+                  Guidance: {signboardResult.directional_guidance}
+                </div>
+              )}
             </div>
 
             <p style={{ fontSize: '16px', fontWeight: '700', color: '#1C1917', margin: 0, lineHeight: 1.5 }}>
-              "{currentCorridor.spoken}"
+              "{signboardResult?.spoken_summary || currentCorridor.spoken}"
             </p>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', paddingTop: '4px' }}>
               <button
                 type="button"
-                onClick={() => handlePlayAudio(currentCorridor.spoken, parseFloat(playbackSpeed) || 1.0)}
+                onClick={() => handlePlayAudio(signboardResult?.spoken_summary || currentCorridor.spoken, parseFloat(playbackSpeed) || 1.0)}
                 style={{
                   display: 'flex',
                   alignItems: 'center',

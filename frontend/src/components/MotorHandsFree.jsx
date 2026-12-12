@@ -77,7 +77,9 @@ export default function MotorHandsFree({
   motorFeedback,
   setMotorFeedback,
   handleTriggerSOS,
+  activePatient = null,
 }) {
+  const activePatientId = activePatient?.id || 'PAT-MOTOR-01';
   // Biomechanical Angle & Eye Metrics
   const [pitch, setPitch] = useState(0); // Up/Down (-20 to +30 deg)
   const [yaw, setYaw] = useState(0);     // Left/Right (-35 to +35 deg)
@@ -94,6 +96,7 @@ export default function MotorHandsFree({
 
   // Sensitivity: 'high' (ALS micro-gestures) or 'standard'
   const [sensitivity, setSensitivity] = useState('standard');
+  const [calibrationStatus, setCalibrationStatus] = useState(null);
   const [voiceFeedbackEnabled, setVoiceFeedbackEnabled] = useState(true);
   const [showLaserReticle, setShowLaserReticle] = useState(true);
   const [lastExecuted, setLastExecuted] = useState(null);
@@ -107,6 +110,27 @@ export default function MotorHandsFree({
   const lastApiCallTimeRef = useRef(0);
   const consecutiveBlinksRef = useRef(0);
   const lastActionExecutedTimeRef = useRef(0);
+  const sensitivityRef = useRef(sensitivity);
+
+  useEffect(() => {
+    sensitivityRef.current = sensitivity;
+  }, [sensitivity]);
+
+  const handleCalibrateNeutral = async () => {
+    try {
+      const res = await api.calibrateFace({
+        baseline_ear: ear,
+        baseline_pitch: pitch,
+        baseline_yaw: yaw,
+        patient_id: activePatientId,
+      });
+      setCalibrationStatus(res?.message || `Neutral pose calibrated (${activePatientId})`);
+      setTimeout(() => setCalibrationStatus(null), 4000);
+    } catch {
+      setCalibrationStatus('Calibration failed — backend unavailable');
+      setTimeout(() => setCalibrationStatus(null), 3500);
+    }
+  };
 
   // Sound & Speech synthesizer routed through live backend MP3 TTS + local fallback
   const speakFeedback = useCallback((text) => {
@@ -288,11 +312,15 @@ export default function MotorHandsFree({
     const now = Date.now();
     if (now - lastApiCallTimeRef.current > 250) {
       lastApiCallTimeRef.current = now;
+      const isHighSens = sensitivityRef.current === 'high';
       api.detectFaceGesture({
         ear: roundedEAR,
         pitch: clampedPitch,
         yaw: clampedYaw,
         consecutive_blinks: consecutiveBlinksRef.current,
+        patient_id: activePatientId,
+        pitch_threshold: isHighSens ? 10.0 : 18.0,
+        yaw_threshold: isHighSens ? 14.0 : 22.0,
       }).then((resp) => {
         if (!resp) return;
         if (resp.action === 'YES_CONFIRM') {
@@ -306,7 +334,7 @@ export default function MotorHandsFree({
         console.warn('Backend face gesture error:', e);
       });
     }
-  }, [executeAction]);
+  }, [executeAction, activePatientId]);
 
   // Clean stop for camera and FaceMesh
   const stopLiveCamera = useCallback(() => {
@@ -571,6 +599,30 @@ export default function MotorHandsFree({
           >
             {voiceFeedbackEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
             {voiceFeedbackEnabled ? 'Audio On' : 'Audio Muted'}
+          </button>
+
+          {/* Calibrate Neutral Baseline */}
+          <button
+            type="button"
+            onClick={handleCalibrateNeutral}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '10px',
+              background: calibrationStatus ? 'rgba(21, 128, 61, 0.14)' : 'rgba(255, 255, 255, 0.75)',
+              border: calibrationStatus ? '1.5px solid #15803D' : '1px solid rgba(217, 180, 130, 0.45)',
+              color: calibrationStatus ? '#15803D' : '#57534E',
+              fontSize: '12px',
+              fontWeight: '700',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              cursor: 'pointer',
+              boxShadow: '0 2px 8px rgba(180, 83, 9, 0.05)',
+            }}
+            title="Store current resting head pose & eye ratio as neutral baseline"
+          >
+            <Activity size={15} />
+            {calibrationStatus ? 'Calibrated!' : 'Calibrate Neutral'}
           </button>
 
           {/* Sensitivity Mode Toggle */}

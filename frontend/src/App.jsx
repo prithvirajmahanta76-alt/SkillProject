@@ -959,6 +959,7 @@ export default function App() {
               ddiResult={ddiResult}
               isPlayingAudio={isPlayingAudio}
               handlePlayAudio={handlePlayAudio}
+              selectedLanguage={selectedLanguage}
             />
           )}
 
@@ -970,6 +971,7 @@ export default function App() {
               motorFeedback={motorFeedback}
               setMotorFeedback={setMotorFeedback}
               handleTriggerSOS={handleTriggerSOS}
+              activePatient={activePatient}
             />
           )}
 

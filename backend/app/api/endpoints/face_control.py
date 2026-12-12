@@ -4,6 +4,9 @@ from pydantic import BaseModel, Field
 
 router = APIRouter()
 
+# In-memory per-patient calibrated neutral baselines
+_CALIBRATED_BASELINES: Dict[str, Dict[str, float]] = {}
+
 
 class FaceMetricsRequest(BaseModel):
     ear: float = Field(
@@ -33,6 +36,16 @@ class FaceMetricsRequest(BaseModel):
         example=2,
     )
     patient_id: Optional[str] = Field(default="PAT-MOTOR-01", example="PAT-MOTOR-01")
+    pitch_threshold: Optional[float] = Field(
+        default=12.0,
+        description="Pitch angle threshold in degrees for head nod detection",
+        example=12.0,
+    )
+    yaw_threshold: Optional[float] = Field(
+        default=15.0,
+        description="Yaw angle threshold in degrees for head shake detection",
+        example=15.0,
+    )
 
     model_config = {
         "json_schema_extra": {
@@ -89,30 +102,36 @@ class CalibrationResponse(BaseModel):
     description="Classifies motor intent from MediaPipe Face Mesh head angles and EAR calculation.",
 )
 async def detect_face_gesture(metrics: FaceMetricsRequest) -> FaceActionResponse:
-    """Stub endpoint for face mesh motor impairment navigation."""
-    # Logic simulation for contract demonstration:
+    """Classifies motor intent using calibrated neutral baseline offsets and sensitivity thresholds."""
+    pid = metrics.patient_id or "PAT-MOTOR-01"
+    baseline = _CALIBRATED_BASELINES.get(pid)
+    adj_pitch = metrics.pitch - (baseline["pitch"] if baseline else 0.0)
+    adj_yaw = metrics.yaw - (baseline["yaw"] if baseline else 0.0)
+    pitch_thresh = metrics.pitch_threshold if metrics.pitch_threshold is not None else 12.0
+    yaw_thresh = metrics.yaw_threshold if metrics.yaw_threshold is not None else 15.0
+
     if metrics.consecutive_blinks and metrics.consecutive_blinks >= 2:
         return FaceActionResponse(
             action="DOUBLE_BLINK_EMERGENCY",
             confidence=0.98,
             emergency_alarm=True,
-            metrics_summary={"ear": metrics.ear, "pitch": metrics.pitch, "yaw": metrics.yaw},
+            metrics_summary={"ear": metrics.ear, "pitch": round(adj_pitch, 2), "yaw": round(adj_yaw, 2)},
             feedback_message="Sustained Double Blink: Emergency Alarm Activated!",
         )
-    elif metrics.pitch < -12.0 or metrics.pitch > 12.0:
+    elif adj_pitch < -pitch_thresh or adj_pitch > pitch_thresh:
         return FaceActionResponse(
             action="YES_CONFIRM",
             confidence=0.91,
             emergency_alarm=False,
-            metrics_summary={"ear": metrics.ear, "pitch": metrics.pitch, "yaw": metrics.yaw},
+            metrics_summary={"ear": metrics.ear, "pitch": round(adj_pitch, 2), "yaw": round(adj_yaw, 2)},
             feedback_message="Head Nod Detected: YES / Confirm",
         )
-    elif abs(metrics.yaw) > 15.0:
+    elif abs(adj_yaw) > yaw_thresh:
         return FaceActionResponse(
             action="NO_CANCEL",
             confidence=0.89,
             emergency_alarm=False,
-            metrics_summary={"ear": metrics.ear, "pitch": metrics.pitch, "yaw": metrics.yaw},
+            metrics_summary={"ear": metrics.ear, "pitch": round(adj_pitch, 2), "yaw": round(adj_yaw, 2)},
             feedback_message="Head Shake Detected: NO / Cancel",
         )
 
@@ -120,7 +139,7 @@ async def detect_face_gesture(metrics: FaceMetricsRequest) -> FaceActionResponse
         action="IDLE",
         confidence=0.95,
         emergency_alarm=False,
-        metrics_summary={"ear": metrics.ear, "pitch": metrics.pitch, "yaw": metrics.yaw},
+        metrics_summary={"ear": metrics.ear, "pitch": round(adj_pitch, 2), "yaw": round(adj_yaw, 2)},
         feedback_message="Awaiting deliberate nod, shake, or blink.",
     )
 
@@ -133,7 +152,12 @@ async def detect_face_gesture(metrics: FaceMetricsRequest) -> FaceActionResponse
     description="Registers baseline eye openness and head posture for customized motor navigation.",
 )
 async def calibrate_face_baseline(request: CalibrationRequest) -> CalibrationResponse:
-    """Stub endpoint for personalized face mesh calibration."""
+    """Stores per-patient resting neutral face baseline for offset-adjusted gesture detection."""
+    _CALIBRATED_BASELINES[request.patient_id] = {
+        "ear": float(request.baseline_ear),
+        "pitch": float(request.baseline_pitch),
+        "yaw": float(request.baseline_yaw),
+    }
     return CalibrationResponse(
         status="calibrated",
         ear_threshold=round(request.baseline_ear * 0.65, 3),
