@@ -24,6 +24,12 @@ import {
 import api, { API_BASE_URL } from './services/api';
 import { speakTextAloud, stopAudioPlayback } from './services/audioPlayer';
 import { enqueueOfflineEncounter } from './services/offlineQueue';
+import {
+  clearAuthSession,
+  isAuthenticatedSession,
+  loadStoredAuthSession,
+  persistAuthSession,
+} from './services/authGate';
 import HospitalKiosk from './components/HospitalKiosk';
 import AbhaSmartCardModal from './components/AbhaSmartCardModal';
 import OpdSlipModal from './components/OpdSlipModal';
@@ -57,15 +63,15 @@ export default function App() {
   const [sosActive, setSosActive] = useState(false);
   const [sosMessage, setSosMessage] = useState(null);
 
-  // Kiosk / Deaf Hub States
-  const [currentSign, setCurrentSign] = useState('PAIN');
-  const [currentConfidence, setCurrentConfidence] = useState(0.95);
-  const [accumulatedTokens, setAccumulatedTokens] = useState(['I', 'PAIN', 'STOMACH']);
-  const [synthesizedText, setSynthesizedText] = useState('Doctor, I am experiencing severe stomach pain.');
-  const [translatedResult, setTranslatedResult] = useState('डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।');
+  // Kiosk / Deaf Hub States (no preloaded patient PHI before authentication)
+  const [currentSign, setCurrentSign] = useState('WAIT');
+  const [currentConfidence, setCurrentConfidence] = useState(0);
+  const [accumulatedTokens, setAccumulatedTokens] = useState([]);
+  const [synthesizedText, setSynthesizedText] = useState('');
+  const [translatedResult, setTranslatedResult] = useState('');
   const [isTranslating, setIsTranslating] = useState(false);
   const [doctorSpeechInput, setDoctorSpeechInput] = useState('Where does it hurt? Please take a seat.');
-  const [doctorGlosses, setDoctorGlosses] = useState(['YOU', 'HURT', 'WHERE', 'SIT', 'PLEASE']);
+  const [doctorGlosses, setDoctorGlosses] = useState(['PLEASE', 'WAIT']);
 
   // Blind Assistant States
   const [visionResult, setVisionResult] = useState(null);
@@ -82,7 +88,7 @@ export default function App() {
 
   // Audio Playback State + Phonetic Bridge
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
-  const [phoneticText, setPhoneticText] = useState('Doctor sahab, mere pet mein bahut tez dard ho raha hai.');
+  const [phoneticText, setPhoneticText] = useState('');
 
   const handlePlayAudio = async (textToPlay, rate = 1.0, forceReplay = false) => {
     if (!textToPlay) return;
@@ -123,26 +129,10 @@ export default function App() {
       localStorage.setItem('signbridge_wcag_aaa', highContrastMode ? '1' : '0');
     } catch { /* ignore storage errors */ }
   }, [highContrastMode]);
-  const [authSession, setAuthSession] = useState(() => {
-    try {
-      const saved = localStorage.getItem('signbridge_auth_session');
-      return saved ? JSON.parse(saved) : { role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' };
-    } catch {
-      return { role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' };
-    }
-  });
+  const [authSession, setAuthSession] = useState(() => loadStoredAuthSession());
   const [idleSeconds, setIdleSeconds] = useState(0);
-  const [activePatient, setActivePatient] = useState({
-    id: 'PAT-9842',
-    name: 'Rahul Sahoo',
-    abha_id: '91-4829-1039-4820',
-    age: 28,
-    blood_group: 'O+',
-    disability_type: 'Deaf & Speech Impaired (ISL Primary)',
-    allergies: ['Penicillin', 'Amoxicillin'],
-    chronic_conditions: ['Mild Bronchial Asthma'],
-  });
-  const [currentConsultId, setCurrentConsultId] = useState('OPD-CIVIL-1794156577');
+  const [activePatient, setActivePatient] = useState(null);
+  const [currentConsultId, setCurrentConsultId] = useState('');
   const [activeSlipData, setActiveSlipData] = useState(null);
   const [isSavingConsult, setIsSavingConsult] = useState(false);
   const [impactData, setImpactData] = useState(null);
@@ -152,7 +142,11 @@ export default function App() {
 
   useEffect(() => {
     const onAuthExpired = () => {
-      setAuthSession({ role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' });
+      clearAuthSession();
+      setAuthSession(null);
+      setActivePatient(null);
+      setCurrentConsultId('');
+      setActiveSlipData(null);
     };
     window.addEventListener('signbridge-auth-expired', onAuthExpired);
     return () => window.removeEventListener('signbridge-auth-expired', onAuthExpired);
@@ -203,6 +197,10 @@ export default function App() {
   };
 
   const handleOpenCurrentOpdSlip = async () => {
+    if (!activePatient?.id) {
+      setShowPatientModal(true);
+      return;
+    }
     try {
       let slip = null;
       if (currentConsultId) {
@@ -251,6 +249,10 @@ export default function App() {
   };
 
   const handleSaveConsultationAndOpenSlip = async () => {
+    if (!activePatient?.id) {
+      setShowPatientModal(true);
+      return;
+    }
     setIsSavingConsult(true);
     const hasFever = accumulatedTokens.includes('FEVER');
     const hasChest = accumulatedTokens.includes('CHEST_PAIN') || accumulatedTokens.includes('CHEST');
@@ -349,19 +351,20 @@ export default function App() {
     };
   }, []);
 
-  // Sync default patient from live backend SQLite registry on mount
+  // Sync active patient from live backend SQLite registry ONLY when authenticated
   useEffect(() => {
+    if (!isAuthenticatedSession(authSession)) return undefined;
     let mounted = true;
     api.getPatients()
       .then((list) => {
         if (mounted && Array.isArray(list) && list.length > 0) {
           const preferred = list.find((p) => p.id === 'PAT-9842') || list[0];
-          setActivePatient(preferred);
+          setActivePatient((prev) => prev || preferred);
         }
       })
       .catch(() => {});
     return () => { mounted = false; };
-  }, []);
+  }, [authSession]);
 
   // Phase 4 Clinical States
   const [doctorSignClips, setDoctorSignClips] = useState([]);
@@ -378,7 +381,7 @@ export default function App() {
       const audioB64 = isObj ? (presetOrPayload.audioBase64 || null) : null;
       const centroidHz = isObj ? (presetOrPayload.measuredSpectralCentroidHz ?? null) : null;
       const zcrVal = isObj ? (presetOrPayload.measuredZcr ?? null) : null;
-      const res = await api.analyzeCough(preset, audioB64, activePatient.id, centroidHz, zcrVal);
+      const res = await api.analyzeCough(preset, audioB64, activePatient?.id || 'UNASSIGNED', centroidHz, zcrVal);
       setCoughResult(res);
     } catch {
       setCoughResult({
@@ -442,7 +445,7 @@ export default function App() {
         tokensToUse,
         langShort,
         'emergency_room',
-        activePatient.id,
+        activePatient?.id || null,
         prescribedDrug.trim() || null
       );
       setSynthesizedText(result.natural_sentence);
@@ -452,16 +455,11 @@ export default function App() {
         setPhoneticText(result.phonetic_pronunciation);
       }
     } catch {
-      // Fallback local simulation if backend not yet running
-      const map = {
-        hi: 'डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।',
-        or: 'ଡାକ୍ତର ବାବୁ, ମୋର ପେଟରେ ପ୍ରବଳ ଯନ୍ତ୍ରଣା ହେଉଛି।',
-        te: 'డాక్టర్ గారు, నాకు కడుపులో తీవ్రమైన నొప్పిగా ఉంది.',
-        en: 'Doctor, I am experiencing severe stomach pain.',
-      };
+      // Dynamic fallback if backend is unreachable
+      const summary = tokensToUse.length ? `Clinical sign tokens: ${tokensToUse.join(' ')}` : 'Ready for clinical input.';
       const langShort = selectedLanguage.split('-')[0];
-      setSynthesizedText('Doctor, I am experiencing severe stomach pain.');
-      setTranslatedResult(map[langShort] || map.en);
+      setSynthesizedText(summary);
+      setTranslatedResult(langShort === 'en' ? summary : `${summary} (${selectedLanguage})`);
     } finally {
       setIsTranslating(false);
     }
@@ -488,8 +486,9 @@ export default function App() {
   // Trigger SOS
   const handleTriggerSOS = async (type = 'SEVERE_PAIN') => {
     setSosActive(true);
+    const patientContext = activePatient || { id: 'UNASSIGNED', name: 'Walk-in Patient' };
     try {
-      const result = await api.triggerSOS(type, 'Ward 3, Bed 14', selectedLanguage, activePatient);
+      const result = await api.triggerSOS(type, 'Ward 3, Bed 14', selectedLanguage, patientContext);
       setSosMessage(result);
     } catch {
       setSosMessage({
@@ -497,7 +496,7 @@ export default function App() {
         status: 'DISPATCHED (LOCAL FALLBACK)',
         strobe_visual_alert: true,
         regional_audio_broadcast: {
-          en: `Emergency alert! Patient ${activePatient.name} in Ward 3 reports ${type}!`,
+          en: `Emergency alert! Patient ${patientContext.name} in Ward 3 reports ${type}!`,
           hi: `आपातकालीन चेतावनी! वार्ड 3 के मरीज ने सहायता माँगी है!`,
           or: `ଜରୁରୀକାଳୀନ ସତର୍କତା! ୱାର୍ଡ 3 ରୋଗୀ ସାହାଯ୍ୟ ମାଗିଛନ୍ତି!`,
           te: `అత్యవసర హెచ్చరిక! వార్డ్ 3 రోగి అత్యవసర సహాయం కోరారు!`,
@@ -514,17 +513,17 @@ export default function App() {
         typeof capturedImageBase64 === 'string' && capturedImageBase64.length > 50
           ? capturedImageBase64
           : 'dummy_base64_data';
-      const result = await api.scanMedicine(payloadImage, selectedLanguage.split('-')[0], activePatient.id);
+      const result = await api.scanMedicine(payloadImage, selectedLanguage.split('-')[0], activePatient?.id || 'UNASSIGNED');
       setVisionResult(result);
 
       // Automatic Drug-Drug Interaction check conditioned on active patient chronic history
       const activeRegimen = [];
-      const chronics = (activePatient.chronic_conditions || []).join(' ').toLowerCase();
+      const chronics = (activePatient?.chronic_conditions || []).join(' ').toLowerCase();
       if (chronics.includes('hypertension')) activeRegimen.push('Amlodipine 5mg', 'Telmisartan 40mg');
       if (chronics.includes('diabetes')) activeRegimen.push('Metformin 500mg');
       if (chronics.includes('asthma')) activeRegimen.push('Salbutamol Inhaler');
       try {
-        const ddi = await api.checkDDI([result.medicine_name || 'Paracetamol'], activeRegimen, activePatient.id);
+        const ddi = await api.checkDDI([result.medicine_name || 'Paracetamol'], activeRegimen, activePatient?.id || 'UNASSIGNED');
         setDdiResult(ddi);
       } catch (ddiErr) {
         console.warn('DDI check fallback:', ddiErr);
@@ -664,6 +663,54 @@ export default function App() {
   const visibleTabs = TABS.filter((t) => t.profiles.includes(deploymentProfile));
   const activeTabInfo = TABS.find((t) => t.id === activeTab) || TABS[0];
 
+  if (!isAuthenticatedSession(authSession)) {
+    return (
+      <div
+        className={highContrastMode ? 'wcag-aaa' : ''}
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px',
+          background: 'var(--bg-canvas)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        <main style={{ width: '100%', maxWidth: '580px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px', justifyContent: 'center' }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'var(--brand-teal)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <HeartPulse size={22} color="#FFFFFF" />
+            </div>
+            <div>
+              <h1 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: 'var(--text-primary)' }}>
+                SignBridge Clinical OS
+              </h1>
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Sign in with a hospital staff or kiosk role to access patient workflows.
+              </p>
+            </div>
+          </div>
+
+          <ClinicianAuthModal
+            inline
+            authSession={authSession}
+            onAuthSuccess={(res) => {
+              persistAuthSession(res);
+              setAuthSession(res);
+            }}
+            onLogout={() => {
+              clearAuthSession();
+              setAuthSession(null);
+            }}
+            onClose={() => {}}
+          />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={highContrastMode ? 'wcag-aaa' : ''} style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
       {/* Edge Offline Detection & Auto-Sync Queue Banner */}
@@ -723,10 +770,14 @@ export default function App() {
             title="Switch active patient or register new patient"
             style={{ marginLeft: '12px', padding: '5px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', cursor: 'pointer' }}
           >
-            <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{activePatient.name}</span>
+            <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{activePatient?.name || 'Select Patient'}</span>
             <span style={{ color: 'var(--text-muted)' }}>·</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>{activePatient.id}</span>
-            {Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 ? (
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>{activePatient?.id || 'No Patient ID'}</span>
+            {!activePatient ? (
+              <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F5F5F4', color: '#52525B', border: '1px solid #D4D4D8', fontSize: '10px', fontWeight: '700' }}>
+                Select Intake
+              </span>
+            ) : Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 ? (
               <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA', fontSize: '10px', fontWeight: '700' }}>
                 {activePatient.allergies[0]} Allergy
               </span>
@@ -963,7 +1014,7 @@ export default function App() {
           {/* WING 2: AMBIENT CLINICAL SCRIBE & FRAUD FIREWALL (SILENT AUDIT) */}
           {activeTab === 'scribe' && (
             <AmbientScribe
-              key={activePatient.id}
+              key={activePatient?.id || 'none'}
               activePatient={activePatient}
               currentConsultId={currentConsultId}
               isPlayingAudio={isPlayingAudio}
@@ -973,12 +1024,12 @@ export default function App() {
 
           {/* WING 3: PHYSICAL THERAPY & STROKE REHAB DIGITAL TWIN (NEUROGAIT) */}
           {activeTab === 'rehab' && (
-            <RehabDigitalTwin key={activePatient.id} activePatient={activePatient} handlePlayAudio={handlePlayAudio} />
+            <RehabDigitalTwin key={activePatient?.id || 'none'} activePatient={activePatient} handlePlayAudio={handlePlayAudio} />
           )}
 
           {/* WING 4: MEDICO-LEGAL, AYUSHMAN & DISABILITY RIGHTS DESK (JAN NYAYA) */}
           {activeTab === 'civic' && (
-            <CivicLegalDesk key={activePatient.id} activePatient={activePatient} selectedLanguage={selectedLanguage} />
+            <CivicLegalDesk key={activePatient?.id || 'none'} activePatient={activePatient} selectedLanguage={selectedLanguage} />
           )}
 
           {/* WING 5: TACTICAL DISASTER & OFFLINE MESH TRIAGE (DISASTER MESH) */}
@@ -1161,7 +1212,7 @@ export default function App() {
       />
 
       {/* MODAL 1: 3D FLIPPABLE OFFICIAL ABHA SMART CARD */}
-      {showAbhaModal && (
+      {showAbhaModal && activePatient && (
         <AbhaSmartCardModal
           onClose={() => setShowAbhaModal(false)}
           patientData={{
@@ -1204,19 +1255,20 @@ export default function App() {
         <ClinicianAuthModal
           authSession={authSession}
           onAuthSuccess={(res) => {
-            try {
-              localStorage.setItem('signbridge_auth_token', res.access_token);
-              localStorage.setItem('signbridge_auth_session', JSON.stringify(res));
-            } catch { /* ignore */ }
+            persistAuthSession(res);
             setAuthSession(res);
             setShowAuthModal(false);
           }}
           onLogout={() => {
-            try {
-              localStorage.removeItem('signbridge_auth_token');
-              localStorage.removeItem('signbridge_auth_session');
-            } catch { /* ignore */ }
-            setAuthSession({ role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' });
+            clearAuthSession();
+            setAuthSession(null);
+            setActivePatient(null);
+            setCurrentConsultId('');
+            setSynthesizedText('');
+            setTranslatedResult('');
+            setAccumulatedTokens([]);
+            setActiveSlipData(null);
+            setShowAuthModal(false);
           }}
           onClose={() => setShowAuthModal(false)}
         />

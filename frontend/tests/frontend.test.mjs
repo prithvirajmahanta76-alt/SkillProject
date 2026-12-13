@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -23,6 +25,12 @@ const {
   getPendingOfflineEncounters,
   flushOfflineEncounters,
 } = await import('../src/services/offlineQueue.js');
+const {
+  isAuthenticatedSession,
+  loadStoredAuthSession,
+  persistAuthSession,
+  clearAuthSession,
+} = await import('../src/services/authGate.js');
 
 test('offlineQueue enqueues, persists, and flushes partially/completely', async () => {
   store.clear();
@@ -53,4 +61,28 @@ test('offlineQueue enqueues, persists, and flushes partially/completely', async 
   assert.equal(fullRes.syncedCount, 1);
   assert.equal(fullRes.remainingCount, 0);
   assert.equal(getPendingOfflineEncounters().length, 0);
+});
+
+test('authGate denies anonymous visitors and prevents preloaded named PHI in App.jsx', () => {
+  store.clear();
+
+  // Anonymous or tokenless legacy session must NOT pass authentication gate
+  assert.equal(loadStoredAuthSession(globalThis.localStorage), null);
+  assert.equal(isAuthenticatedSession(null), false);
+  assert.equal(isAuthenticatedSession({ role: 'kiosk', actor_name: 'Hospital Kiosk Terminal' }), false);
+
+  // Authenticated session persists and clears cleanly
+  const validSession = { role: 'clinician', actor_name: 'Dr. Test', access_token: 'hdr.payload.sig' };
+  persistAuthSession(validSession, globalThis.localStorage);
+  assert.equal(isAuthenticatedSession(loadStoredAuthSession(globalThis.localStorage)), true);
+
+  clearAuthSession(globalThis.localStorage);
+  assert.equal(loadStoredAuthSession(globalThis.localStorage), null);
+
+  // Verify App.jsx gates UI on isAuthenticatedSession and holds no hardcoded initial PHI
+  const appSource = fs.readFileSync(path.resolve('src/App.jsx'), 'utf8');
+  assert.equal(appSource.includes('Rahul Sahoo'), false);
+  assert.equal(appSource.includes('Doctor, I am experiencing severe stomach pain.'), false);
+  assert.ok(appSource.includes('if (!isAuthenticatedSession(authSession))'));
+  assert.ok(appSource.includes('useState(null)'));
 });

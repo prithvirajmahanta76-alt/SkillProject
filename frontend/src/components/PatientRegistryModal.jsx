@@ -7,7 +7,7 @@ export default function PatientRegistryModal({
   onSelectPatient,
   onClose,
 }) {
-  const [patients, setPatients] = useState([activePatient]);
+  const [patients, setPatients] = useState(activePatient ? [activePatient] : []);
   const [loading, setLoading] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);

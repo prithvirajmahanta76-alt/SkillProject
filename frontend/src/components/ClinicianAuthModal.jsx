@@ -9,7 +9,7 @@ const ROLE_PRESETS = [
   { id: 'admin', label: 'Medical Superintendent', needsPin: true, defaultName: 'Dr. S. Mahanta (Admin)', hint: '9900' },
 ];
 
-export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogout, onClose }) {
+export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogout, onClose, inline = false }) {
   const [role, setRole] = useState(authSession?.role || 'clinician');
   const [actorName, setActorName] = useState(authSession?.actor_name || 'Dr. Anjali Mishra (MD)');
   const [pin, setPin] = useState('');
@@ -74,18 +74,19 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
     }
   };
 
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(24,24,27,0.65)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
-      <div style={{ width: '100%', maxWidth: '580px', maxHeight: '88vh', overflowY: 'auto', background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-lg)', padding: '22px', color: 'var(--text-primary)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-hairline)', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldCheck size={20} color="var(--brand-teal)" />
-            <h3 style={{ fontSize: '15px', fontWeight: '800', margin: 0 }}>Clinical RBAC Session & Audit Log</h3>
-          </div>
+  const cardContent = (
+    <div style={{ width: '100%', maxWidth: '580px', maxHeight: inline ? 'none' : '88vh', overflowY: inline ? 'visible' : 'auto', background: 'var(--bg-surface)', borderRadius: '14px', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow-lg)', padding: '22px', color: 'var(--text-primary)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-hairline)', marginBottom: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <ShieldCheck size={20} color="var(--brand-teal)" />
+          <h3 style={{ fontSize: '15px', fontWeight: '800', margin: 0 }}>Clinical RBAC Session &amp; Audit Log</h3>
+        </div>
+        {!inline && (
           <button type="button" onClick={onClose} style={{ background: 'var(--bg-canvas)', padding: '6px', borderRadius: '8px', color: 'var(--text-secondary)' }}>
             <X size={16} />
           </button>
-        </div>
+        )}
+      </div>
 
         {/* Role Login Form */}
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
@@ -142,13 +143,13 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
           )}
 
           <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-            {authSession && authSession.role !== 'kiosk' && (
+            {authSession && (
               <button
                 type="button"
                 onClick={onLogout}
                 style={{ padding: '8px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '5px' }}
               >
-                <Lock size={13} /> Drop to Kiosk Mode
+                <Lock size={13} /> Sign Out
               </button>
             )}
             <button
@@ -203,6 +204,15 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
           )}
         </div>
       </div>
+  );
+
+  if (inline) {
+    return cardContent;
+  }
+
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(24,24,27,0.65)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+      {cardContent}
     </div>
   );
 }
