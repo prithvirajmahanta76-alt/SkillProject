@@ -63,15 +63,18 @@ def run_startup_diagnostics():
     except Exception as exc:
         db_status = f"{YELLOW}WARNING ({exc}){RESET}"
 
-    # 3. Gemini & Prune AI Gateway Engine
+    # 3. Gemini, Prune AI Gateway & Featherless AI Failover Engine
     prune_ok = len((settings.PRUNE_API_KEY or "").strip()) >= 10
     gemini_ok = len((settings.GEMINI_API_KEY or "").strip()) >= 10
+    featherless_ok = len((settings.FEATHERLESS_API_KEY or "").strip()) >= 10
     if prune_ok and gemini_ok:
-        gemini_status = f"{GREEN}ONLINE (Prune AI Gateway -> {settings.GEMINI_MODEL} + Direct Fallback){RESET}"
+        gemini_status = f"{GREEN}ONLINE (Prune AI Gateway -> {settings.GEMINI_MODEL} + Direct/Featherless Failover){RESET}"
     elif prune_ok:
         gemini_status = f"{GREEN}ONLINE (Prune AI Gateway -> {settings.GEMINI_MODEL}){RESET}"
     elif gemini_ok:
         gemini_status = f"{GREEN}ONLINE ({settings.GEMINI_MODEL} Connected){RESET}"
+    elif featherless_ok:
+        gemini_status = f"{GREEN}ONLINE (Featherless AI -> {settings.FEATHERLESS_MODEL}){RESET}"
     else:
         gemini_status = f"{YELLOW}STANDALONE (40-Template Clinical Lexicon & NLEM Matrix Active){RESET}"
 
@@ -150,12 +153,13 @@ app.include_router(api_router, prefix=settings.API_PREFIX)
 @app.get("/", tags=["System"])
 async def root():
     """SignBridge Universal API Root Overview."""
-    from app.core.gemini_client import get_prune_telemetry, has_llm_credentials
+    from app.core.gemini_client import get_featherless_telemetry, get_prune_telemetry, has_llm_credentials
     prune_info = get_prune_telemetry()
+    fl_info = get_featherless_telemetry()
     if prune_info["gateway_configured"]:
         ai_mode = f"Prune AI Gateway -> Gemini ({settings.GEMINI_MODEL})"
     elif has_llm_credentials():
-        ai_mode = f"Gemini ({settings.GEMINI_MODEL})"
+        ai_mode = f"Gemini ({settings.GEMINI_MODEL})" if len((settings.GEMINI_API_KEY or "").strip()) >= 10 else f"Featherless AI ({settings.FEATHERLESS_MODEL})"
     else:
         ai_mode = "Offline Clinical Lexicon Engine"
     gnani_active = len((settings.GNANI_API_KEY or "").strip()) >= 10
@@ -168,6 +172,7 @@ async def root():
         "active_ai_provider": ai_mode,
         "voice_ai_provider": "Gnani.ai Vachana (timbre-v3.0 + prisma-v3.0)" if gnani_active else "Google Neural TTS + Fallback",
         "dataset_adaptation_provider": "Adaption Labs Invent API (medical + language)" if adaption_active else "Offline Clinical Evaluation Schema",
+        "featherless_failover": fl_info,
         "prune_telemetry": prune_info,
         "supported_languages": settings.SUPPORTED_LANGUAGES,
         "modules": [

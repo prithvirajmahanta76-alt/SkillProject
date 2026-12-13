@@ -23,10 +23,20 @@ _PRUNE_TELEMETRY: Dict[str, Any] = {
 
 
 def has_llm_credentials() -> bool:
-    """Returns True when either Prune AI Gateway or direct Gemini API credentials are set."""
+    """Returns True when Prune, direct Gemini, or Featherless AI credentials are set."""
     prune_ok = len((settings.PRUNE_API_KEY or "").strip()) >= 10
     gemini_ok = len((settings.GEMINI_API_KEY or "").strip()) >= 10
-    return prune_ok or gemini_ok
+    featherless_ok = len((settings.FEATHERLESS_API_KEY or "").strip()) >= 10
+    return prune_ok or gemini_ok or featherless_ok
+
+
+def get_featherless_telemetry() -> Dict[str, Any]:
+    """Returns Featherless AI open-weights inference failover configuration."""
+    return {
+        "configured": len((settings.FEATHERLESS_API_KEY or "").strip()) >= 10,
+        "base_url": settings.FEATHERLESS_BASE_URL,
+        "model": settings.FEATHERLESS_MODEL,
+    }
 
 
 def get_prune_telemetry() -> Dict[str, Any]:
@@ -157,16 +167,46 @@ def _call_direct_gemini(
         return None
 
 
+def _call_featherless(prompt: str) -> Optional[str]:
+    """Failover clinical text inference via Featherless AI open-weights serverless models."""
+    fl_key = (settings.FEATHERLESS_API_KEY or "").strip()
+    if len(fl_key) < 10:
+        return None
+    url = f"{settings.FEATHERLESS_BASE_URL.rstrip('/')}/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {fl_key}",
+    }
+    body = {
+        "model": settings.FEATHERLESS_MODEL,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 512,
+    }
+    try:
+        with httpx.Client(timeout=12.0) as client:
+            resp = client.post(url, headers=headers, json=body)
+        if resp.status_code != 200:
+            return None
+        return _extract_prune_text(resp.json())
+    except Exception:
+        return None
+
+
 def generate_clinical_text(
     prompt: str,
     data_bytes: Optional[bytes] = None,
     mime_type: Optional[str] = None,
 ) -> Optional[str]:
-    """Routes text and vision clinical queries through Prune AI Gateway first, with direct Gemini fallback."""
+    """Routes clinical queries through Prune AI Gateway -> Direct Gemini -> Featherless AI failover."""
     text = _call_prune_gateway(prompt, data_bytes=data_bytes, mime_type=mime_type)
     if text:
         return text
-    return _call_direct_gemini(prompt, data_bytes=data_bytes, mime_type=mime_type)
+    text = _call_direct_gemini(prompt, data_bytes=data_bytes, mime_type=mime_type)
+    if text:
+        return text
+    if data_bytes is None:
+        return _call_featherless(prompt)
+    return None
 
 
 def generate_clinical_json(

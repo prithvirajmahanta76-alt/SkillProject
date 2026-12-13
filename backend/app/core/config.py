@@ -79,6 +79,9 @@ class Settings(BaseModel):
     GNANI_BASE_URL: str = Field(default_factory=lambda: os.getenv("GNANI_BASE_URL", "https://api.vachana.ai"))
     ADAPTION_API_KEY: str = Field(default_factory=lambda: os.getenv("ADAPTION_API_KEY", ""))
     ADAPTION_BASE_URL: str = Field(default_factory=lambda: os.getenv("ADAPTION_BASE_URL", "https://api.prod.adaptionlabs.ai"))
+    FEATHERLESS_API_KEY: str = Field(default_factory=lambda: os.getenv("FEATHERLESS_API_KEY", ""))
+    FEATHERLESS_BASE_URL: str = Field(default_factory=lambda: os.getenv("FEATHERLESS_BASE_URL", "https://api.featherless.ai/v1"))
+    FEATHERLESS_MODEL: str = Field(default_factory=lambda: os.getenv("FEATHERLESS_MODEL", "Qwen/Qwen2.5-7B-Instruct"))
     CONFIDENCE_THRESHOLD: float = 0.60
     MAX_TRANSITION_VARIANCE: float = 0.35
 

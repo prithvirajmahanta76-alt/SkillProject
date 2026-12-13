@@ -700,6 +700,8 @@ def test_prune_gateway_and_gnani_vachana_providers():
     assert "or-IN" in prov["gnani_vachana"]["supported_locales"]
     assert "adaption_labs" in prov
     assert prov["adaption_labs"]["domains"] == ["medical", "language"]
+    assert "featherless_ai" in prov
+    assert prov["featherless_ai"]["model"] == "Qwen/Qwen2.5-7B-Instruct"
     assert "graphify" in prov
     assert prov["graphify"]["graph_path"] == "graphify-out/graph.json"
     if prov["graphify"]["available"]:
