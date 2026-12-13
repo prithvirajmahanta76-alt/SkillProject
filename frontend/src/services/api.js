@@ -1,11 +1,18 @@
 import axios from 'axios';
 
+export const normalizeApiBaseUrl = (rawUrl) => {
+  const cleaned = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return '';
+  return /\/api$/i.test(cleaned) ? cleaned : `${cleaned}/api`;
+};
+
 // Enterprise Dynamic URL Resolution: supports Vite dev, Docker reverse proxy, and cloud hostings
 const resolveApiBaseUrl = () => {
-  if (import.meta.env.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL;
+  const envBase = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_API_BASE_URL : '';
+  if (envBase) {
+    return normalizeApiBaseUrl(envBase);
   }
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && window.location) {
     // If running in local Vite development server
     if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
       return 'http://127.0.0.1:8000/api';

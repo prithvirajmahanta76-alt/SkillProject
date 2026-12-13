@@ -236,3 +236,19 @@ test('all <input> and <textarea> elements have aria-label, modals have landmarks
   assert.ok(fs.existsSync(path.resolve('public/robots.txt')));
   assert.ok(fs.existsSync(path.resolve('public/og-image.jpg')));
 });
+
+test('normalizeApiBaseUrl appends /api when VITE_API_BASE_URL omits it', async () => {
+  const { normalizeApiBaseUrl } = await import('../src/services/api.js');
+  assert.equal(
+    normalizeApiBaseUrl('https://signbridge-api-j8ov.onrender.com'),
+    'https://signbridge-api-j8ov.onrender.com/api'
+  );
+  assert.equal(
+    normalizeApiBaseUrl('https://signbridge-api-j8ov.onrender.com/'),
+    'https://signbridge-api-j8ov.onrender.com/api'
+  );
+  assert.equal(
+    normalizeApiBaseUrl('https://signbridge-api-j8ov.onrender.com/api/'),
+    'https://signbridge-api-j8ov.onrender.com/api'
+  );
+});
