@@ -3,6 +3,12 @@ from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
+from app.core.adaption_client import (
+    get_adaption_dataset_status,
+    invent_clinical_isl_dataset,
+    list_adaption_datasets,
+    list_adaption_domains,
+)
 from app.core.clinical_safety import check_drug_allergy_conflicts
 from app.core.gemini_client import generate_clinical_json, has_llm_credentials
 from app.ml.vocabulary import GLOSS_LIST
@@ -758,3 +764,58 @@ async def generate_fhir_encounter(request: FHIREncounterRequest) -> Dict[str, An
         ]
     }
     return fhir_bundle
+
+
+class AdaptionInventRequest(BaseModel):
+    dataset_prompt: str = Field(
+        default="Indian Sign Language medical gloss tokens mapped to polite English, Hindi, Odia, and Telugu hospital dialogue pairs with ESI clinical urgency.",
+        json_schema_extra={"example": "Indian Sign Language medical gloss to polite Hindi, Odia, and Telugu clinical dialogue pairs"},
+    )
+    rows: int = Field(default=20, ge=1, le=5000, json_schema_extra={"example": 20})
+    name: str = Field(default="SignBridge_Clinical_ISL_Eval", json_schema_extra={"example": "SignBridge_Clinical_ISL_Eval"})
+    training_type: str = Field(default="instruction_dataset", json_schema_extra={"example": "instruction_dataset"})
+    estimate: bool = Field(default=True, description="True estimates credit usage without launching a generation job")
+    domains: Optional[List[str]] = Field(default=None, json_schema_extra={"example": ["medical", "language"]})
+
+
+@router.get(
+    "/adaption/domains",
+    status_code=status.HTTP_200_OK,
+    summary="List Adaption Labs Clinical & Language Dataset Domains",
+)
+async def get_adaption_clinical_domains():
+    return list_adaption_domains()
+
+
+@router.get(
+    "/adaption/datasets",
+    status_code=status.HTTP_200_OK,
+    summary="List Generated Adaption Labs Clinical Datasets",
+)
+async def get_adaption_clinical_datasets():
+    return list_adaption_datasets()
+
+
+@router.post(
+    "/adaption/invent-dataset",
+    status_code=status.HTTP_200_OK,
+    summary="Estimate or Generate Synthetic Clinical ISL Dataset via Adaption Labs",
+)
+async def post_adaption_invent_dataset(request: AdaptionInventRequest):
+    return invent_clinical_isl_dataset(
+        dataset_prompt=request.dataset_prompt,
+        rows=request.rows,
+        name=request.name,
+        training_type=request.training_type,
+        estimate=request.estimate,
+        domains=request.domains,
+    )
+
+
+@router.get(
+    "/adaption/datasets/{dataset_id}/status",
+    status_code=status.HTTP_200_OK,
+    summary="Check Adaption Labs Synthetic Dataset Status",
+)
+async def get_adaption_dataset_run_status(dataset_id: str):
+    return get_adaption_dataset_status(dataset_id)

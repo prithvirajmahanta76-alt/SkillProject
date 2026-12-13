@@ -9,6 +9,7 @@ import numpy as np
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
+from app.core.adaption_client import has_adaption_credentials
 from app.core.config import settings
 from app.core.gemini_client import generate_clinical_text, get_prune_telemetry, has_llm_credentials
 from app.core.tts_engine import synthesize_speech_mp3
@@ -294,6 +295,12 @@ async def get_speech_and_ai_providers():
             "supported_locales": ["en-IN", "hi-IN", "or-IN", "te-IN"],
         },
         "prune_gateway": get_prune_telemetry(),
+        "adaption_labs": {
+            "configured": has_adaption_credentials(),
+            "base_url": settings.ADAPTION_BASE_URL,
+            "domains": ["medical", "language"],
+            "endpoint": "/api/translate/adaption/invent-dataset",
+        },
     }
 
 

@@ -698,8 +698,28 @@ def test_prune_gateway_and_gnani_vachana_providers():
     assert prov["gnani_vachana"]["tts_model"] == "timbre-v3.0"
     assert prov["gnani_vachana"]["stt_model"] == "prisma-v3.0"
     assert "or-IN" in prov["gnani_vachana"]["supported_locales"]
+    assert "adaption_labs" in prov
+    assert prov["adaption_labs"]["domains"] == ["medical", "language"]
+
+    r_dom = _run(_req("GET", "/api/translate/adaption/domains"))
+    assert r_dom.status_code == 200
+    assert any(d["code"] == "medical" for d in r_dom.json()["clinical_domains"])
+
+    r_inv = _run(
+        _req(
+            "POST",
+            "/api/translate/adaption/invent-dataset",
+            json={"rows": 20, "estimate": True, "name": "SignBridge_Test_Eval"},
+        )
+    )
+    assert r_inv.status_code == 200
+    inv = r_inv.json()
+    assert inv["rows"] == 20
+    assert inv["estimate"] is True
+    assert "medical" in inv["domains"]
 
     r_root = _run(_req("GET", "/"))
     assert r_root.status_code == 200
     assert "voice_ai_provider" in r_root.json()
+    assert "dataset_adaptation_provider" in r_root.json()
     assert "prune_telemetry" in r_root.json()

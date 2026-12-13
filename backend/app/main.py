@@ -84,10 +84,17 @@ def run_startup_diagnostics():
     else:
         tts_status = f"{GREEN}ONLINE (Neural Speech Synth: Hindi, Telugu, English){RESET}"
 
+    # 5. Synthetic Clinical Dataset Adaptation (Adaption Labs)
+    if len((settings.ADAPTION_API_KEY or "").strip()) >= 10:
+        adaption_status = f"{GREEN}ONLINE (Adaption Labs Invent API: medical + language domains){RESET}"
+    else:
+        adaption_status = f"{YELLOW}OFFLINE FALLBACK (Adaption Labs key not configured){RESET}"
+
     print(f"  • {BOLD}SQLite Database:{RESET}       {db_status}")
     print(f"  • {BOLD}Gesture Classifier:{RESET}    {model_status}")
     print(f"  • {BOLD}Grammar / Vision AI:{RESET}   {gemini_status}")
     print(f"  • {BOLD}Neural Speech Synth:{RESET}   {tts_status}")
+    print(f"  • {BOLD}Dataset Adaptation:{RESET}    {adaption_status}")
     print(f"  • {BOLD}WebRTC / WebSocket:{RESET}    {GREEN}ACTIVE (/api/gesture/ws/stream){RESET}")
     print(f"{CYAN}{BOLD}======================================================================{RESET}\n")
 
@@ -152,6 +159,7 @@ async def root():
     else:
         ai_mode = "Offline Clinical Lexicon Engine"
     gnani_active = len((settings.GNANI_API_KEY or "").strip()) >= 10
+    adaption_active = len((settings.ADAPTION_API_KEY or "").strip()) >= 10
     return {
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
@@ -159,6 +167,7 @@ async def root():
         "documentation": "/docs",
         "active_ai_provider": ai_mode,
         "voice_ai_provider": "Gnani.ai Vachana (timbre-v3.0 + prisma-v3.0)" if gnani_active else "Google Neural TTS + Fallback",
+        "dataset_adaptation_provider": "Adaption Labs Invent API (medical + language)" if adaption_active else "Offline Clinical Evaluation Schema",
         "prune_telemetry": prune_info,
         "supported_languages": settings.SUPPORTED_LANGUAGES,
         "modules": [
