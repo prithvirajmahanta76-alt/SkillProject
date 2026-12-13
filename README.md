@@ -1,233 +1,143 @@
-# 🏆 SignBridge Universal — Out-of-the-Herd Implementation Blueprint
+# SignBridge Universal
 
-> **Breaking Communication & Accessibility Barriers Through Multi-Modal AI**  
-> An autonomous, two-way communication and assistive ecosystem engineered for **Deaf/Mute**, **Blind/Low-Vision**, **Motor-Impaired**, and **Elderly** individuals across Indian regional languages.
+SignBridge Universal is a two-way clinical accessibility web app built for hospitals and outpatient clinics. It helps **Deaf/Mute**, **Blind/Low-Vision**, **Motor-Impaired**, and **Elderly** patients communicate with doctors and staff across **Indian English (`en-IN`)**, **Hindi (`hi-IN`)**, **Odia (`or-IN`)**, and **Telugu (`te-IN`)** using a standard browser webcam and microphone.
 
----
-
-## 1. The "Out-of-the-Herd" Manifesto
-
-### Why 95% of Sign Language Projects Fail / Get Dismissed
-* **Single-Direction Only:** Almost all projects only do webcam $\rightarrow$ text. A deaf patient can sign, but the doctor still cannot communicate back in sign language.
-* **The "Broken English" Grammar Flaw:** In sign language, glosses are concept-based (e.g. `["I", "PAIN", "STOMACH"]`). Basic projects simply print `"I PAIN STOMACH"`, which is awkward, robotic, and lacks medical nuance.
-* **Narrow Disability Silo:** Over 80% of healthcare accessibility problems affect blind, motor-disabled, and elderly patients, who are ignored by typical sign language apps.
-* **Ignoring Regional India:** Global tools use ASL and English. In Indian government hospitals, staff and patients communicate in **Hindi, Odia, Telugu, Bengali**, etc.
-
-### The 5 Breakthrough Pillars of SignBridge Universal
-```mermaid
-flowchart TD
-    subgraph Pillars ["🌟 The 5 Out-of-the-Herd Pillars"]
-        P1["1. Universal Multi-Disability Architecture<br/>(Deaf + Blind + Motor + Senior in ONE platform)"]
-        P2["2. Gemini Semantic Grammar Bridge<br/>(Raw sign glosses ➔ Natural, polite medical dialogue)"]
-        P3["3. Hospital Kiosk Split-Screen UI<br/>(Patient Side vs. Doctor/Staff Side)"]
-        P4["4. Regional Indian Voice Engine<br/>(Hindi, Odia, Telugu, Indian English)"]
-        P5["5. Zero-Hardware Edge Processing<br/>(Standard browser/phone webcam; no costly wearables)"]
-    end
-```
+Live backend API: `https://signbridge-api-j8ov.onrender.com` (`/docs`, `/ready`, `/api/speech/providers`)
 
 ---
 
-## 2. End-to-End System Architecture
+## Why We Built This
 
-```mermaid
-flowchart LR
-    subgraph Client ["Client - React + Vite + Tailwind"]
-        direction TB
-        CAM["Webcam - WebRTC"]
-        MIC["Microphone - Audio Stream"]
-        UI_PATIENT["Patient Interface<br/>Camera / Avatar Player"]
-        UI_DOCTOR["Doctor Interface<br/>Voice / Subtitles / Controls"]
-    end
+Most sign-language projects only go one way—turning webcam gestures into broken English text like `"I PAIN STOMACH"` while giving the doctor no way to respond visually. In Indian clinics, staff and patients also work across regional languages, prescriptions carry drug-allergy and interaction risks, and patients with vision or motor impairments cannot use standard touchscreens.
 
-    subgraph EdgeAI ["Client-Side Edge Preprocessing"]
-        MP_HANDS["MediaPipe Hands - 21 3D Landmarks"]
-        MP_FACE["MediaPipe Face Mesh - Eye Blink & Head Pose"]
-    end
-
-    subgraph Backend ["FastAPI Intelligent Backend"]
-        direction TB
-        GESTURE_ENGINE["ISL Gesture Classifier<br/>25 Core Signs, under 30ms"]
-        GEMINI_LLM["Gemini 2.5 Flash Context & Grammar Engine"]
-        GEMINI_VISION["Gemini Vision Medicine & Sign Reader"]
-        SPEECH_SVC["Multilingual STT & TTS Engine"]
-        SIGN_SEQ["Sign Tokenizer & Video Sequencer"]
-    end
-
-    subgraph Storage ["Persistent Local Edge Storage"]
-        DB[("SQLite WAL Database (signbridge.db)")]
-        ASSETS[("21-Joint ISL Avatar & Lexicon")]
-    end
-
-    CAM --> MP_HANDS & MP_FACE
-    MP_HANDS -->|Normalized Coordinates| GESTURE_ENGINE
-    MP_FACE -->|EAR & Head Angles| GESTURE_ENGINE
-    GESTURE_ENGINE -->|Sign Tokens| GEMINI_LLM
-    GEMINI_LLM -->|Synthesized Sentences| SPEECH_SVC
-    SPEECH_SVC -->|Voice Audio & Text| UI_DOCTOR
-
-    MIC -->|Audio Stream| SPEECH_SVC
-    SPEECH_SVC -->|Transcribed Text| SIGN_SEQ
-    SIGN_SEQ -->|Sign Sequence| UI_PATIENT
-    ASSETS -.->|Pre-cached clips| UI_PATIENT
-
-    CAM -->|Snapshots - Blind Mode| GEMINI_VISION
-    GEMINI_VISION -->|Dosage & Directions| SPEECH_SVC
-    UI_PATIENT & UI_DOCTOR <--> DB
-```
+SignBridge puts two-way ISL communication, regional speech synthesis/transcription, medication OCR & safety checks, hands-free face controls, and emergency triage into one web interface backed by a FastAPI server and SQLite.
 
 ---
 
-## 3. Frontend Implementation Plan (React + Tailwind CSS)
+## What It Does
 
-### A. Design System & Accessibility Compliance (WCAG 2.1 AAA)
-* **Giant Touch Targets:** Minimum 64px button targets for tremors or unsteady hands.
-* **High-Contrast Palette:** Dark Charcoal (`#0F172A`), Electric Yellow (`#FACC15`), and High-Visibility Cyan (`#06B6D4`).
-* **Haptic & Visual Cues:** Screen edge pulsing and vibrational feedback for audio/gesture confirmations.
+### 1. Two-Way Hospital Kiosk & Deaf/Mute Hub
+- **Patient -> Doctor:** Uses MediaPipe Hands in the browser to extract 21 3D hand landmarks and stream them over WebSocket (`/api/gesture/ws/stream`) to a `scikit-learn` Random Forest classifier trained on 25 core Indian Sign Language (ISL) medical signs, with custom per-patient calibration stored in SQLite.
+- **Grammar & Translation:** Turns discrete sign tokens into polite clinical sentences in English, Hindi, Odia, or Telugu via `/api/translate/synthesize`, checking patient allergies and drug cross-reactivity at the same time.
+- **Doctor -> Patient:** Doctors speak or type replies, which are tokenized into ISL gloss sequences and animated frame-by-frame on a 21-point canvas avatar alongside bilingual captions.
 
-### B. Core Component Modules
-1. **🏥 Dual-Screen Hospital Kiosk Layout**
-   * **Left (Patient Console):** Live webcam canvas with landmark skeleton overlay, real-time recognized gesture badge, and continuous ISL animation viewport.
-   * **Right (Staff/Doctor Console):** Real-time regional text stream, push-to-talk mic button, quick medical reply chips, and speaker volume toggle.
-2. **🧏 Mode 1: Deaf & Mute Hub**
-   * Real-time MediaPipe Hand landmark extractor (runs at 60 FPS in browser).
-   * Live gesture confidence meter (e.g., *PAIN: 94%*).
-   * Token accumulator with auto-debounce (prevents duplicate sign triggers).
-   * "Speak for Me" button that sends accumulated tokens to Gemini.
-3. **🦯 Mode 2: Blind & Low-Vision Assistant ("AI Camera Eyes")**
-   * **One-Touch Audio Viewfinder:** User points camera at prescription or medicine box.
-   * **Smart OCR & Audio Reader:** Speaks aloud: *"Paracetamol 500mg, Expiry Date: November 2027. Take one tablet after food."*
-   * **Audio-Guided Screen Navigation:** Speaks options aloud; user responds with voice commands or tapping anywhere on the screen.
-4. **♿ Mode 3: Motor-Impaired Hands-Free Controller**
-   * **Face Mesh Nod/Blink Engine:**
-     * Head Nod Up/Down $\rightarrow$ *"YES"* / Confirm.
-     * Head Shake Left/Right $\rightarrow$ *"NO"* / Cancel.
-     * Sustained Double Blink $\rightarrow$ Triggers Instant Emergency Alarm.
-5. **🚨 Mode 4: Instant 1-Tap SOS Emergency Grid**
-   * 8 critical cards (*Ambulance, Severe Pain, Doctor Needed, Lost, Family Alert*).
-   * One tap triggers simultaneous:
-     1. High-volume regional audio broadcast.
-     2. Strobe light effect on screen for visual attention.
-     3. Pre-formatted SMS / WhatsApp alert dispatch to guardians.
-6. **🌐 Regional Language Selector**
-   * Real-time switcher between **English**, **Hindi (हिन्दी)**, **Odia (ଓଡ଼ିଆ)**, and **Telugu (తెలుగు)**.
+### 2. Blind & Low-Vision Assistant (`/api/vision`)
+- Scans medicine strips/packaging and hospital corridor signboards to extract drug names, dosage, expiry warnings, and spatial directions for spoken readout.
+- Runs Drug-Drug Interaction (DDI) checks (`/api/vision/check-ddi`) against active medications and patient allergies.
+
+### 3. Motor-Impaired Hands-Free Control (`/api/face-control`)
+- Uses MediaPipe Face Mesh Eye Aspect Ratio (EAR) and head pitch/yaw relative to calibrated baselines so patients can confirm, cancel, or trigger emergency actions without touching a screen.
+
+### 4. Emergency SOS, Triage & Clinical Workflows
+- **Emergency Grid (`/api/emergency`):** 1-tap SOS cards persisted to SQLite (`emergency_alerts`) plus Emergency Severity Index (ESI Level 1–5) grading combining ISL tokens (`BREATHE`, `CHEST`, `PAIN`, `WATER`, etc.) and optional vitals.
+- **Consultations & Records (`/api/consultation`):** Patient registry, printable HTML OPD slips with SHA-256 verification hashes, HL7 FHIR R4 bundle export, simulated ABDM M1/M2/M3 flows, offline request sync, and JWT/RBAC audit logs (`kiosk`, `nurse`, `clinician`, `admin`).
+- **Additional Clinical Modules:** Cough acoustic DSP screening (`/api/speech/analyze-cough`), Ambient Clinical Scribe SOAP extraction (`/api/scribe`), 3D Rehab pose tracking (`/api/rehab`), Civic Legal grievance notices (`/api/civic`), and Disaster START triage & acoustic whistle detection (`/api/disaster`).
 
 ---
 
-## 4. Backend & ML Implementation Plan (FastAPI + Python)
+## AI, Voice & Dataset Integrations
 
-### A. Modular Directory Layout
+- **Prune AI Gateway (`backend/app/core/gemini_client.py`):** Routes clinical LLM and Vision OCR calls through `https://api.withprune.com/v1/chat/completions` (`X-Prune-Cache: semantic`, PII Vault Guard, model remapping, and telemetry receipts exposed on `GET /` and `GET /api/speech/providers`), falling back automatically to direct `google-genai` and offline clinical lexicons.
+- **Gnani.ai Vachana (`backend/app/core/tts_engine.py`, `speech.py`):** Powers native regional TTS (`timbre-v3.0`) and STT (`prisma-v3.0`) across `en-IN`, `hi-IN`, `or-IN`, and `te-IN`, with Google Neural TTS and browser Web Speech fallbacks.
+- **Adaption Labs (`backend/app/core/adaption_client.py`, `translate.py`):** Connects to `https://api.prod.adaptionlabs.ai` (`medical` and `language` domains) via `/api/translate/adaption/*` to estimate and generate synthetic multilingual ISL evaluation datasets without exposing real patient data.
+
+---
+
+## Project Structure
+
 ```text
-backend/
-├── app/
-│   ├── api/
-│   │   ├── endpoints/
-│   │   │   ├── gesture.py       # Gesture recognition endpoint
-│   │   │   ├── translate.py     # Gemini Semantic Grammar Synthesizer
-│   │   │   ├── vision_reader.py # Gemini Vision Medicine/Signage scanner
-│   │   │   ├── face_control.py  # Face Mesh Head-Nod & Blink detector
-│   │   │   ├── speech.py        # Regional STT & TTS router
-│   │   │   └── emergency.py     # SOS broadcast & emergency phrases
-│   │   └── router.py
-│   ├── core/
-│   │   └── config.py            # CORS, API Keys, Language models
-│   ├── ml/
-│   │   ├── vocabulary.py        # 25 Core ISL Signs & translations
-│   │   ├── landmarks.py         # 63-dim invariant coordinate normalizer
-│   │   ├── train_model.py       # Model generator & trainer
-│   │   └── gesture_model.pkl    # Serialized Random Forest classifier
-│   └── main.py                  # FastAPI WebSocket & REST entry
-└── requirements.txt
+SkillProject/
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── router.py              # Central FastAPI APIRouter
+│   │   │   └── endpoints/             # auth, gesture, translate, vision_reader,
+│   │   │                              # face_control, speech, emergency,
+│   │   │                              # consultation, scribe, rehab, civic, disaster
+│   │   ├── core/                      # config, security, clinical_safety,
+│   │   │                              # gemini_client, tts_engine, adaption_client
+│   │   ├── data/signbridge.db         # Seeded SQLite WAL database
+│   │   ├── ml/                        # vocabulary, landmarks, train_model, gesture_model.pkl
+│   │   └── main.py                    # FastAPI app, startup diagnostics, health probes
+│   ├── tests/test_api_e2e.py          # Pytest E2E & WebSocket test suite
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── components/                # HospitalKiosk, DeafMuteHub, BlindAssistant,
+│   │   │                              # MotorHandsFree, SosGrid, AmbientScribe,
+│   │   │                              # RehabDigitalTwin, CivicLegalDesk,
+│   │   │                              # TacticalMeshTriage, HospitalImpactRoi, modals
+│   │   ├── services/                  # api.js, audioPlayer.js, offlineQueue.js
+│   │   ├── App.jsx
+│   │   └── index.css
+│   ├── tests/frontend.test.mjs
+│   ├── package.json
+│   └── vite.config.js
+├── nginx/nginx.conf
+├── Dockerfile.backend
+├── Dockerfile.frontend
+├── docker-compose.yml
+├── .env.example
+└── DEMO_DEPLOYMENT.md
 ```
 
-### B. Core Services to Build
-1. **ISL Gesture Classifier (`ml/gesture_model.pkl`):**
-   * 25 core medical/emergency signs.
-   * Wrist-relative translation and coordinate scale invariance.
-   * Sub-30ms inference latency on CPU.
-2. **Gemini Semantic Context Synthesizer (`endpoints/translate.py`):**
-   * Ingests discrete sign tokens: `["I", "PAIN", "STOMACH"]`.
-   * Prompt engineering ensures:
-     * Natural, polite grammar.
-     * Accurate regional translation (English, Hindi, Odia, Telugu).
-     * Medical clarity suitable for emergency doctors.
-3. **Gemini Vision Medicine & Signboard Scanner (`endpoints/vision_reader.py`):**
-   * Ingests camera snapshots from blind patients.
-   * Extracts medicine names, active ingredients, dosage, expiry warnings, and room signs.
-4. **Face Mesh Motor Interaction (`endpoints/face_control.py`):**
-   * Calculates Eye Aspect Ratio (EAR) for blink detection ($EAR < 0.2$ for $> 600\text{ms}$).
-   * Calculates Pitch and Yaw of nose tip relative to eye-center for nodding/shaking.
+---
+
+## Running Locally
+
+### 1. Environment Setup
+Copy `.env.example` to `.env` and add the API keys you want enabled (the app also runs in standalone offline fallback mode if cloud keys are left empty):
+
+```bash
+cp .env.example .env
+```
+
+Key variables:
+- `GEMINI_API_KEY` / `GEMINI_MODEL` (`gemini-2.5-flash`)
+- `PRUNE_API_KEY` / `PRUNE_BASE_URL` (`https://api.withprune.com/v1`)
+- `GNANI_API_KEY` / `GNANI_BASE_URL` (`https://api.vachana.ai`)
+- `ADAPTION_API_KEY` / `ADAPTION_BASE_URL` (`https://api.prod.adaptionlabs.ai`)
+- `JWT_SECRET`, `ALLOWED_ORIGINS`
+
+### 2. Start Backend
+```bash
+cd backend
+pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+*(On Windows you can also run `.\start_backend.bat`.)*
+
+If `gesture_model.pkl` was trained on a different `scikit-learn` version, startup diagnostics automatically retrain it on boot.
+
+### 3. Start Frontend
+```bash
+cd frontend
+npm install
+npm run dev -- --host 127.0.0.1 --port 5173
+```
+*(On Windows you can also run `.\start_frontend.bat`.)*
+
+Vite proxies `/api` and WebSocket `/api/gesture/ws/stream` requests to `http://127.0.0.1:8000`.
 
 ---
 
-## 5. Database & Edge Persistence Architecture (SQLite WAL)
+## Running Tests & Checks
 
-### Core Tables (`backend/app/data/signbridge.db`)
-1. `patients` & `consultations`: Patient profiles, ABHA IDs, allergies, OPD slips, and clinician SHA-256 signatures.
-2. `user_calibrations`: Persistent per-patient ISL hand prototypes and face baseline calibration offsets.
-3. `abdm_records`, `ambient_notes`, `rehab_sessions`, `civic_grievances`, `disaster_triage`, `emergency_alerts`, `audit_logs`.
+```bash
+# Backend E2E + WebSocket tests (uses isolated temp SQLite storage)
+cd backend
+python -m pytest -v
 
----
-
-## 6. Speech & Regional Language Services Plan
-
-| Component | Primary Engine | Fallback / Offline Engine | Supported Languages |
-| :--- | :--- | :--- | :--- |
-| **Speech-to-Text (STT)** | Web Speech API (`SpeechRecognition`) | MediaRecorder + `/api/speech/stt` (`Gemini 2.5 Flash`) | `en-IN`, `hi-IN`, `or-IN`, `te-IN` |
-| **Text-to-Speech (TTS)** | Google Translate Neural TTS (`audio/mp3`) | Browser `window.speechSynthesis` | `en-IN`, `hi-IN`, `or-IN`, `te-IN` |
-| **Grammar Assembly** | Google Gemini 2.5 Flash (`google-genai`) | 40-Template Clinical Lexicon Formatter | 4 languages |
+# Frontend lint, unit tests, and production build
+cd frontend
+npx oxlint -D suspicious -D correctness --deny-warnings
+npm test
+npm run build
+```
 
 ---
 
-## 7. Sign Animation & Sequencer Engine (Speech-to-Sign)
+## Notes on Deployment & Scope
 
-* **Seamless Video Concatenator:**
-  * Uses double-buffered HTML5 video elements to eliminate flickers between word transitions.
-* **Smart Fallback Ladder:**
-  1. **Exact Word Match:** Plays dedicated ISL video clip.
-  2. **Synonym / Lemma Match:** Matches medical synonyms (e.g., *"hurting"* $\rightarrow$ `PAIN`).
-  3. **Fingerspelling:** Spells unknown words letter-by-letter.
-  4. **Subtitles:** High-contrast regional subtitles always displayed below avatar.
-
----
-
-## 8. Quick Start Guide
-
-### 🚀 Launching Both Servers
-
-#### Option A: One-Click Windows Batch Scripts
-- **Start Backend (FastAPI):** Double-click `start_backend.bat` (or run in terminal):
-  ```powershell
-  .\start_backend.bat
-  ```
-- **Start Frontend (React + Vite):** Double-click `start_frontend.bat` (or run in terminal):
-  ```powershell
-  .\start_frontend.bat
-  ```
-
-#### Option B: Manual Command Line
-1. **Backend Server:**
-   ```bash
-   cd backend
-   python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-   ```
-2. **Frontend Client:**
-   ```bash
-   cd frontend
-   npm run dev -- --host 127.0.0.1 --port 5173
-   ```
-
----
-
-## 9. Live Verification URLs
-
-| Service | URL | Notes |
-| :--- | :--- | :--- |
-| **Frontend Web App** | [http://localhost:5173/](http://localhost:5173/) | All 6 clinical accessibility phases & workstation views |
-| **Interactive API Documentation** | [http://localhost:8000/docs](http://localhost:8000/docs) | Interactive Swagger UI covering all 28 API routes |
-| **API ReDoc** | [http://localhost:8000/redoc](http://localhost:8000/redoc) | Clean OpenAPI specifications reference |
-| **Backend Health Check** | [http://localhost:8000/health](http://localhost:8000/health) | `{"status":"healthy","version":"1.0.0"}` |
-| **Official Hospital OPD Slip** | [http://localhost:8000/api/consultation/slip-html/OPD-CIVIL-1794156577](http://localhost:8000/api/consultation/slip-html/OPD-CIVIL-1794156577) | Printable hospital prescription with digital SHA-256 hash |
-| **ABHA Health Smart Card** | [http://localhost:8000/api/consultation/abha-card/PAT-9842](http://localhost:8000/api/consultation/abha-card/PAT-9842) | Ayushman Bharat Health Account disability ID card with allergy alert |
-| **Edge Resilience Status** | [http://localhost:8000/api/consultation/edge/network-status](http://localhost:8000/api/consultation/edge/network-status) | Zero-Internet autonomous PHC clinic resilience monitor |
-| **WebSocket Stream** | `ws://localhost:8000/api/gesture/ws/stream` | 60 FPS real-time 21-landmark ISL gesture classification |
-
+- **Render / Docker Concurrency:** Keep Gunicorn at `-w 1` (`gunicorn -k uvicorn.workers.UvicornWorker -w 1 -b 0.0.0.0:$PORT app.main:app`) while using SQLite WAL so concurrent writes and in-memory state stay consistent. For static hosting on Render, set `VITE_API_BASE_URL=https://<backend-host>/api` before building.
+- **What Is Simulated vs Live:** Core ML gesture prediction, SQLite persistence, Prune/Gemini routing, Gnani speech synthesis/STT, Adaption dataset calls, cough FFT/HNR DSP, and HL7 FHIR bundle generation run live. External ABDM government sandbox handshakes and disaster mesh node coordinates are simulated locally for standalone clinical demos.
