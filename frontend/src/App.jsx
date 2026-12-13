@@ -1119,7 +1119,7 @@ export default function App() {
               <h2 style={{ fontSize: '20px', fontWeight: '900', marginBottom: '8px', color: '#B45309' }}>
                 🔌 FastAPI Live JSON Contract Verifier
               </h2>
-              <p style={{ fontSize: '13px', color: '#78716C', marginBottom: '20px' }}>
+              <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '20px' }}>
                 Verify all 12 backend endpoints live against the active FastAPI router (<code>{API_BASE_URL}</code>).
               </p>
 
@@ -1147,8 +1147,8 @@ export default function App() {
                         padding: '8px 14px',
                         borderRadius: '10px',
                         fontSize: '12px',
-                        background: selected ? 'linear-gradient(135deg, #B45309, #D97706)' : 'rgba(255, 255, 255, 0.85)',
-                        color: selected ? '#FFFFFF' : '#57534E',
+                        background: selected ? 'linear-gradient(135deg, #92400E, #B45309)' : 'rgba(255, 255, 255, 0.92)',
+                        color: selected ? '#FFFFFF' : '#3F3F46',
                         border: selected ? '1px solid #B45309' : '1px solid rgba(217, 180, 130, 0.4)',
                         fontWeight: selected ? '800' : '600',
                         cursor: 'pointer',
@@ -1166,7 +1166,7 @@ export default function App() {
                 style={{
                   padding: '11px 22px',
                   borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #15803D, #16A34A)',
+                  background: 'linear-gradient(135deg, #166534, #15803D)',
                   color: '#FFFFFF',
                   fontWeight: '800',
                   fontSize: '13px',

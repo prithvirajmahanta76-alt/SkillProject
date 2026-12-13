@@ -86,3 +86,34 @@ test('authGate denies anonymous visitors and prevents preloaded named PHI in App
   assert.ok(appSource.includes('if (!isAuthenticatedSession(authSession))'));
   assert.ok(appSource.includes('useState(null)'));
 });
+
+test('CSS root theme tokens meet WCAG 2.0 AA >= 4.5:1 color contrast', () => {
+  const css = fs.readFileSync(path.resolve('src/index.css'), 'utf8');
+  const rootMatch = css.match(/:root\s*\{([\s\S]*?)\}/);
+  assert.ok(rootMatch, ':root tokens block missing');
+  const vars = {};
+  for (const [, name, val] of rootMatch[1].matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;/g)) {
+    vars[name] = val;
+  }
+  const relLum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => {
+    const l1 = Math.max(relLum(a), relLum(b));
+    const l2 = Math.min(relLum(a), relLum(b));
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+
+  for (const bgKey of ['--bg-canvas', '--bg-surface', '--bg-subtle']) {
+    for (const fgKey of ['--text-primary', '--text-secondary', '--text-muted', '--brand-teal']) {
+      const ratio = contrast(vars[fgKey], vars[bgKey]);
+      assert.ok(ratio >= 4.5, `${fgKey} (${vars[fgKey]}) on ${bgKey} (${vars[bgKey]}) contrast ${ratio.toFixed(2)} < 4.5`);
+    }
+  }
+  assert.ok(contrast('#FFFFFF', vars['--brand-teal']) >= 4.5);
+  assert.ok(contrast('#FFFFFF', vars['--status-success']) >= 4.5);
+});

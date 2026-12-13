@@ -97,7 +97,7 @@ export default function OfflineIndicator({ onSyncedSlip }) {
       <div
         style={{
           width: '100%',
-          background: 'linear-gradient(90deg, #15803D 0%, #16A34A 100%)',
+          background: 'linear-gradient(90deg, #166534 0%, #15803D 100%)',
           color: '#FFFFFF',
           padding: '6px 16px',
           display: 'flex',
@@ -119,7 +119,7 @@ export default function OfflineIndicator({ onSyncedSlip }) {
     <div
       style={{
         width: '100%',
-        background: 'linear-gradient(90deg, #B45309 0%, #D97706 100%)',
+        background: 'linear-gradient(90deg, #92400E 0%, #B45309 100%)',
         color: '#FFFFFF',
         padding: '7px 16px',
         display: 'flex',

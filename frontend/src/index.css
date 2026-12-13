@@ -10,8 +10,8 @@
   --border-focus: #0F766E;
 
   --text-primary: #18181B;      /* Crisp Zinc 900 */
-  --text-secondary: #52525B;    /* Zinc 600 */
-  --text-muted: #71717A;        /* Zinc 500 */
+  --text-secondary: #3F3F46;    /* Zinc 700 — WCAG AAA */
+  --text-muted: #52525B;        /* Zinc 600 — WCAG AA >= 6.6:1 across all surfaces */
 
   --brand-teal: #0F766E;        /* Primary Clinical Teal */
   --brand-teal-light: #F0FDFA;
@@ -140,7 +140,7 @@ textarea:focus-visible {
 /* Glassmorphic Boxes & Containers with Random Multi-Theme Backdrop */
 main [style*="var(--bg-surface)"] {
   background:
-    linear-gradient(135deg, rgba(255, 253, 248, 0.76) 0%, rgba(246, 241, 230, 0.84) 100%),
+    linear-gradient(135deg, rgba(255, 253, 248, 0.9) 0%, rgba(246, 241, 230, 0.94) 100%),
     var(--glass-box-url, url('/bg-theme-2.jpg')) center / cover no-repeat !important;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
