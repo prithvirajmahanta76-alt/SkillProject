@@ -51,6 +51,9 @@ def test_health_and_readiness():
     r_health = _run(_req("GET", "/health"))
     assert r_health.status_code == 200
     assert r_health.json()["status"] == "healthy"
+    assert r_health.headers.get("x-frame-options") == "SAMEORIGIN"
+    assert r_health.headers.get("x-content-type-options") == "nosniff"
+    assert "frame-ancestors 'self'" in r_health.headers.get("content-security-policy", "")
 
     r_ready = _run(_req("GET", "/ready"))
     assert r_ready.status_code == 200
