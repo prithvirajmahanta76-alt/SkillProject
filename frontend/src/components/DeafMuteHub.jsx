@@ -323,6 +323,7 @@ export default function DeafMuteHub({
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
                 type="text"
+                aria-label="Clinician reply text for ISL sign playback"
                 value={doctorSpeechInput}
                 onChange={(e) => setDoctorSpeechInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleDoctorToGloss()}

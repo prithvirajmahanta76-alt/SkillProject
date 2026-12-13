@@ -53,6 +53,8 @@ def test_health_and_readiness():
     assert r_health.json()["status"] == "healthy"
     assert r_health.headers.get("x-frame-options") == "SAMEORIGIN"
     assert r_health.headers.get("x-content-type-options") == "nosniff"
+    assert r_health.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+    assert "camera=(self)" in r_health.headers.get("permissions-policy", "")
     assert "frame-ancestors 'self'" in r_health.headers.get("content-security-policy", "")
 
     r_ready = _run(_req("GET", "/ready"))

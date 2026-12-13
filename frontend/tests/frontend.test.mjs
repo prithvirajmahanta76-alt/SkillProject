@@ -189,3 +189,50 @@ test('all icon-only <button> elements across JSX have discernible aria-label', (
   }
   assert.deepEqual(missing, []);
 });
+
+test('all <input> and <textarea> elements have aria-label, modals have landmarks/h2, and SEO assets exist', () => {
+  const srcRoot = path.resolve('src');
+  const jsxFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.jsx')) jsxFiles.push(full);
+    }
+  };
+  walk(srcRoot);
+
+  const missingLabels = [];
+  for (const file of jsxFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/<(input|textarea)\b([^>]*)>/g)) {
+      const attrs = m[2];
+      if (/type=["']hidden["']/.test(attrs)) continue;
+      if (!/aria-label=|aria-labelledby=/.test(attrs)) {
+        missingLabels.push(`${path.relative(srcRoot, file)} (<${m[1]}>)`);
+      }
+    }
+  }
+  assert.deepEqual(missingLabels, []);
+
+  // Heading order & dialog landmarks
+  const appSrc = fs.readFileSync(path.resolve('src/App.jsx'), 'utf8');
+  assert.ok(appSrc.includes('<h1 '), 'App.jsx header must render an h1');
+  assert.ok(appSrc.includes('<aside aria-label='), 'Sidebar must be a labeled aside landmark');
+  for (const modalFile of ['AbhaSmartCardModal.jsx', 'OpdSlipModal.jsx', 'PatientRegistryModal.jsx', 'ClinicianAuthModal.jsx']) {
+    const mSrc = fs.readFileSync(path.resolve(`src/components/${modalFile}`), 'utf8');
+    assert.ok(mSrc.includes('role="dialog"'), `${modalFile} missing dialog landmark`);
+    assert.ok(mSrc.includes('<h2 '), `${modalFile} should use h2 to follow App h1 without skipping`);
+  }
+
+  // SEO meta tags, CSP fallback, robots.txt, and og-image.jpg
+  const html = fs.readFileSync(path.resolve('index.html'), 'utf8');
+  assert.ok(html.includes('<meta\n      name="description"') || html.includes('name="description"'));
+  assert.ok(html.includes('rel="canonical"'));
+  assert.ok(html.includes('property="og:title"'));
+  assert.ok(html.includes('property="og:description"'));
+  assert.ok(html.includes('property="og:image"'));
+  assert.ok(html.includes('http-equiv="Content-Security-Policy"'));
+  assert.ok(fs.existsSync(path.resolve('public/robots.txt')));
+  assert.ok(fs.existsSync(path.resolve('public/og-image.jpg')));
+});

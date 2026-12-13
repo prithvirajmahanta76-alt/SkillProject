@@ -683,7 +683,7 @@ export default function App() {
 
       {/* SOS Alert Banner */}
       {sosActive && (
-        <div className="sos-strobe-active" style={{ padding: '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 100, flexShrink: 0 }}>
+        <div role="alert" aria-live="assertive" className="sos-strobe-active" style={{ padding: '10px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 100, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: '700', fontSize: '13px', color: '#fff' }}>
             <ShieldAlert size={17} />
             <span>SOS ALERT ACTIVE — Emergency response team notified (Govt. Civil Hospital).</span>
@@ -716,9 +716,9 @@ export default function App() {
               <HeartPulse size={18} color="#fff" />
             </div>
             <div>
-              <div style={{ fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.2px', lineHeight: 1.15 }}>
+              <h1 style={{ margin: 0, fontSize: '14px', fontWeight: '800', color: 'var(--text-primary)', letterSpacing: '-0.2px', lineHeight: 1.15 }}>
                 SignBridge Clinical OS
-              </div>
+              </h1>
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: '500' }}>
                 {activeTabInfo.group} / <strong style={{ color: 'var(--text-secondary)' }}>{activeTabInfo.label}</strong>
               </div>
@@ -862,7 +862,7 @@ export default function App() {
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
 
         {/* Left Navigation Sidebar */}
-        <aside style={{ width: sidebarCollapsed ? '68px' : '228px', background: 'var(--bg-surface)', borderRight: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', padding: '14px 10px', gap: '2px', flexShrink: 0, overflowY: 'auto', transition: 'width 0.2s ease' }}>
+        <aside aria-label="Clinical modules navigation" style={{ width: sidebarCollapsed ? '68px' : '228px', background: 'var(--bg-surface)', borderRight: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', padding: '14px 10px', gap: '2px', flexShrink: 0, overflowY: 'auto', transition: 'width 0.2s ease' }}>
           {!sidebarCollapsed && (
             <div style={{ marginBottom: '10px', padding: '0 4px' }}>
               <label htmlFor="deployment-profile-select" style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>

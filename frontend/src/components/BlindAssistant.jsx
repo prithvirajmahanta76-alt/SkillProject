@@ -338,6 +338,7 @@ export default function BlindAssistant({
           <input
             ref={fileInputRef}
             type="file"
+            aria-label="Upload medicine or prescription photo"
             accept="image/*"
             onChange={handlePhotoUpload}
             style={{ display: 'none' }}

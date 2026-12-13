@@ -23,6 +23,9 @@ export default function AbhaSmartCardModal({ onClose, patientData }) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="ABHA Smart Card Viewport"
       style={{
         position: 'fixed',
         inset: 0,
@@ -70,9 +73,9 @@ export default function AbhaSmartCardModal({ onClose, patientData }) {
               <ShieldCheck size={20} />
             </div>
             <div>
-              <h3 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: '#1C1917' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: '#1C1917' }}>
                 ABHA Smart Card (3D Viewport)
-              </h3>
+              </h2>
               <p style={{ fontSize: '12px', color: '#57534E', margin: '2px 0 0' }}>
                 Ayushman Bharat Digital Mission (ABDM) • National Health Authority
               </p>

@@ -288,6 +288,7 @@ export default function TacticalMeshTriage() {
             </div>
             <input
               type="text"
+              aria-label="Casualty Tag Identifier"
               value={casualtyTag}
               onChange={(e) => setCasualtyTag(e.target.value)}
               style={{
@@ -373,6 +374,7 @@ export default function TacticalMeshTriage() {
             </div>
             <input
               type="range"
+              aria-label="Respiratory Rate in breaths per minute"
               min="0"
               max="45"
               value={respiratoryRate}

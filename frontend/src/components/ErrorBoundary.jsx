@@ -66,7 +66,7 @@ export class ErrorBoundary extends React.Component {
             <AlertTriangle size={32} />
           </div>
 
-          <h3
+          <h2
             style={{
               fontSize: '20px',
               fontWeight: '900',
@@ -76,7 +76,7 @@ export class ErrorBoundary extends React.Component {
             }}
           >
             Clinical Module Recovered
-          </h3>
+          </h2>
 
           <p
             style={{

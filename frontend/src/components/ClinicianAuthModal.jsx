@@ -79,7 +79,7 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '12px', borderBottom: '1px solid var(--border-hairline)', marginBottom: '16px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <ShieldCheck size={20} color="var(--brand-teal)" />
-          <h3 style={{ fontSize: '15px', fontWeight: '800', margin: 0 }}>Clinical RBAC Session &amp; Audit Log</h3>
+          <h2 style={{ fontSize: '15px', fontWeight: '800', margin: 0 }}>Clinical RBAC Session &amp; Audit Log</h2>
         </div>
         {!inline && (
           <button type="button" onClick={onClose} aria-label="Close Clinical RBAC modal" title="Close Clinical RBAC modal" style={{ background: 'var(--bg-canvas)', padding: '6px', borderRadius: '8px', color: 'var(--text-secondary)' }}>
@@ -110,8 +110,10 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
               </select>
             </div>
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Clinician / Operator Name</label>
+              <label htmlFor="clinical-actor-name-input" style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Clinician / Operator Name</label>
               <input
+                id="clinical-actor-name-input"
+                aria-label="Clinician or Operator Name"
                 type="text"
                 value={actorName}
                 onChange={(e) => setActorName(e.target.value)}
@@ -122,13 +124,15 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
 
           {selectedPreset.needsPin && (
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+              <label htmlFor="clinical-staff-pin-input" style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                 Staff Verification PIN
                 {showDemoPins && (
                   <> (Dev PIN: <code style={{ fontFamily: 'var(--font-mono)' }}>{selectedPreset.hint}</code>)</>
                 )}
               </label>
               <input
+                id="clinical-staff-pin-input"
+                aria-label="Staff Verification PIN"
                 type="password"
                 value={pin}
                 placeholder="Enter PIN"
@@ -213,7 +217,7 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(24,24,27,0.65)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+    <div role="dialog" aria-modal="true" aria-label="Clinical RBAC Session and Audit Log" style={{ position: 'fixed', inset: 0, background: 'rgba(24,24,27,0.65)', backdropFilter: 'blur(6px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
       {cardContent}
     </div>
   );

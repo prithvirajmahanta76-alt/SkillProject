@@ -64,6 +64,8 @@ export default function OfflineIndicator({ onSyncedSlip }) {
   if (isOnline && pendingCount > 0) {
     return (
       <div
+        role="status"
+        aria-label="Offline queue pending sync status"
         style={{
           width: '100%',
           background: '#0F766E',
@@ -95,6 +97,8 @@ export default function OfflineIndicator({ onSyncedSlip }) {
   if (showReconnected) {
     return (
       <div
+        role="status"
+        aria-label="Network restored notification"
         style={{
           width: '100%',
           background: 'linear-gradient(90deg, #166534 0%, #15803D 100%)',
@@ -117,6 +121,8 @@ export default function OfflineIndicator({ onSyncedSlip }) {
 
   return (
     <div
+      role="status"
+      aria-label="Offline PHC mode active status"
       style={{
         width: '100%',
         background: 'linear-gradient(90deg, #92400E 0%, #B45309 100%)',

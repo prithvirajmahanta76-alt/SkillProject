@@ -287,10 +287,12 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
 
           {/* Textarea for dispute narrative */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', textTransform: 'uppercase' }}>
+            <label htmlFor="civic-grievance-textarea" style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
               Citizen Testimony (Spoken or Written)
             </label>
             <textarea
+              id="civic-grievance-textarea"
+              aria-label="Citizen healthcare grievance testimony"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
               rows={4}
@@ -313,6 +315,7 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
               </label>
               <input
                 id="civic-incident-date"
+                aria-label="Incident Date"
                 type="date"
                 value={incidentDate}
                 onChange={(e) => setIncidentDate(e.target.value)}

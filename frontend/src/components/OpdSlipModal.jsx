@@ -78,6 +78,9 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bilingual Thermal OPD Slip"
       className="print-modal-backdrop"
       style={{
         position: 'fixed',
@@ -115,9 +118,9 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
         <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Printer size={20} color="#B45309" />
-            <h3 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: '#1C1917' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: '800', margin: 0, color: '#1C1917' }}>
               Bilingual Thermal OPD Slip
-            </h3>
+            </h2>
           </div>
           <button
             type="button"

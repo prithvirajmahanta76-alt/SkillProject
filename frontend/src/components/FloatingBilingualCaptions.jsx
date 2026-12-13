@@ -26,6 +26,8 @@ export default function FloatingBilingualCaptions({
 
   return (
     <div
+      role="region"
+      aria-label="Live bilingual audio captions"
       style={{
         position: 'fixed',
         bottom: '20px',

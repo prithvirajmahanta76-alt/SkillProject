@@ -236,9 +236,9 @@ export default function HospitalKiosk({
             <HeartPulse size={20} />
           </div>
           <div>
-            <h1 style={{ fontSize: '16px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
               Two-Way Outpatient Accessibility Console
-            </h1>
+            </h2>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
               Real-time ISL landmark interpretation on left; clinician response &amp; regional audio on right.
             </p>
@@ -659,6 +659,7 @@ export default function HospitalKiosk({
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"
+              aria-label="Physician reply message to convert to ISL signs"
               value={doctorSpeechInput}
               onChange={(e) => setDoctorSpeechInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleDoctorToGloss()}
@@ -814,6 +815,7 @@ export default function HospitalKiosk({
               </div>
               <input
                 id="kiosk-rx-input"
+                aria-label="Prescribed medication name"
                 type="text"
                 value={prescribedDrug}
                 onChange={(e) => setPrescribedDrug(e.target.value)}

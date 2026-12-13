@@ -79,6 +79,9 @@ export default function PatientRegistryModal({
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Hospital Patient Registry and Intake"
       style={{
         position: 'fixed',
         inset: 0,
@@ -118,9 +121,9 @@ export default function PatientRegistryModal({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <Users size={18} color="#0F766E" />
             <div>
-              <h3 style={{ fontSize: '15px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
+              <h2 style={{ fontSize: '15px', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
                 Hospital Patient Registry &amp; Intake
-              </h3>
+              </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: 0 }}>
                 Switch active patient or register a new inpatient/outpatient profile in SQLite.
               </p>
@@ -271,10 +274,12 @@ export default function PatientRegistryModal({
 
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  <label htmlFor="patient-full-name-input" style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Full Name *
                   </label>
                   <input
+                    id="patient-full-name-input"
+                    aria-label="Patient Full Name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -283,10 +288,12 @@ export default function PatientRegistryModal({
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  <label htmlFor="patient-age-input" style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Age
                   </label>
                   <input
+                    id="patient-age-input"
+                    aria-label="Patient Age"
                     type="number"
                     min="0"
                     max="120"
@@ -333,10 +340,12 @@ export default function PatientRegistryModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                <label htmlFor="patient-allergies-input" style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   Documented Allergies (comma-separated, e.g., Penicillin, Aspirin)
                 </label>
                 <input
+                  id="patient-allergies-input"
+                  aria-label="Documented Allergies"
                   type="text"
                   value={allergiesText}
                   onChange={(e) => setAllergiesText(e.target.value)}
@@ -346,10 +355,12 @@ export default function PatientRegistryModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                <label htmlFor="patient-conditions-input" style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                   Chronic Conditions (comma-separated)
                 </label>
                 <input
+                  id="patient-conditions-input"
+                  aria-label="Chronic Conditions"
                   type="text"
                   value={conditionsText}
                   onChange={(e) => setConditionsText(e.target.value)}
@@ -360,10 +371,12 @@ export default function PatientRegistryModal({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  <label htmlFor="patient-phone-input" style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Patient Phone
                   </label>
                   <input
+                    id="patient-phone-input"
+                    aria-label="Patient Phone"
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
@@ -372,10 +385,12 @@ export default function PatientRegistryModal({
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  <label htmlFor="patient-emergency-contact-input" style={{ display: 'block', fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '4px' }}>
                     Emergency / Guardian Contact
                   </label>
                   <input
+                    id="patient-emergency-contact-input"
+                    aria-label="Emergency or Guardian Contact"
                     type="text"
                     value={emergencyContact}
                     onChange={(e) => setEmergencyContact(e.target.value)}

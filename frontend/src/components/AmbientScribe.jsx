@@ -460,10 +460,12 @@ export default function AmbientScribe({
 
           {/* Editable Spoken Dialogue Input */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', textTransform: 'uppercase' }}>
+            <label htmlFor="scribe-live-transcript" style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
               Spoken / Live Transcript (Speak or Edit to Test Dynamic Parsing)
             </label>
             <textarea
+              id="scribe-live-transcript"
+              aria-label="Spoken or live consultation transcript"
               value={liveTranscript}
               onChange={(e) => setLiveTranscript(e.target.value)}
               rows={5}
@@ -484,10 +486,12 @@ export default function AmbientScribe({
 
           {/* Candidate Rx Drugs to Verify Against Spoken Audio */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label style={{ fontSize: '11px', fontWeight: '800', color: '#78716C', textTransform: 'uppercase' }}>
+            <label htmlFor="scribe-candidate-drugs" style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase' }}>
               Generated Rx Drugs to Verify (Try adding an unspoken drug like Ibuprofen)
             </label>
             <input
+              id="scribe-candidate-drugs"
+              aria-label="Generated prescription drugs to verify"
               type="text"
               value={candidateDrugsInput}
               onChange={(e) => setCandidateDrugsInput(e.target.value)}

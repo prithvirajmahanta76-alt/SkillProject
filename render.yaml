@@ -24,8 +24,11 @@ services:
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
       - path: /*
+        name: Permissions-Policy
+        value: geolocation=(), camera=(self), microphone=(self)
+      - path: /*
         name: Content-Security-Policy
-        value: frame-ancestors 'self'
+        value: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://signbridge-api-j8ov.onrender.com wss://signbridge-api-j8ov.onrender.com https://cdn.jsdelivr.net; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
     routes:
       - type: rewrite
         source: /*
