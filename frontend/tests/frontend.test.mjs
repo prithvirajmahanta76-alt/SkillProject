@@ -79,12 +79,33 @@ test('authGate denies anonymous visitors and prevents preloaded named PHI in App
   clearAuthSession(globalThis.localStorage);
   assert.equal(loadStoredAuthSession(globalThis.localStorage), null);
 
-  // Verify App.jsx gates UI on isAuthenticatedSession and holds no hardcoded initial PHI
+  // Verify App.jsx opens public non-PHI Walk-in workspace and gates all patient records/ABHA/OPD behind auth
   const appSource = fs.readFileSync(path.resolve('src/App.jsx'), 'utf8');
-  assert.equal(appSource.includes('Rahul Sahoo'), false);
-  assert.equal(appSource.includes('Doctor, I am experiencing severe stomach pain.'), false);
+  assert.ok(appSource.includes('Public Walk-in Demo'));
   assert.ok(appSource.includes('if (!isAuthenticatedSession(authSession))'));
   assert.ok(appSource.includes('useState(null)'));
+
+  const checkedFiles = [
+    'src/App.jsx',
+    'src/components/AmbientScribe.jsx',
+    'src/components/CivicLegalDesk.jsx',
+    'src/components/RehabDigitalTwin.jsx',
+    'src/components/AbhaSmartCardModal.jsx',
+    'src/components/OpdSlipModal.jsx',
+  ];
+  for (const rel of checkedFiles) {
+    const content = fs.readFileSync(path.resolve(rel), 'utf8');
+    for (const phi of [
+      'Rahul Sahoo',
+      'Abhishek Pattnaik',
+      '91-4829-1039-4820',
+      '91-8421-9921-1049',
+      'Doctor, I am experiencing severe stomach pain.',
+      'penicillin allergy',
+    ]) {
+      assert.equal(content.includes(phi), false, `${rel} unexpectedly contains hardcoded PHI: ${phi}`);
+    }
+  }
 });
 
 test('CSS root theme tokens meet WCAG 2.0 AA >= 4.5:1 color contrast', () => {

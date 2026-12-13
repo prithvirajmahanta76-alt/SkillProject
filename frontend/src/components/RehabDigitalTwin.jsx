@@ -107,7 +107,7 @@ const INITIAL_SESSION_HISTORY = [
 ];
 
 export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio }) {
-  const activePatientId = activePatient?.id || 'PAT-9842';
+  const activePatientId = activePatient?.id || 'WALK-IN';
   const [selectedProtocol, setSelectedProtocol] = useState(PROTOCOLS[0]);
   const [isExercising, setIsExercising] = useState(false);
   const [currentAngle, setCurrentAngle] = useState(45.0);
@@ -244,10 +244,10 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
     try {
       const res = await api.getRehabHistory(activePatientId);
       if (Array.isArray(res)) {
-        setSessionHistory(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []));
+        setSessionHistory(res.length > 0 ? res : (activePatientId === 'WALK-IN' ? INITIAL_SESSION_HISTORY : []));
       }
     } catch {
-      setSessionHistory(activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []);
+      setSessionHistory(activePatientId === 'WALK-IN' ? INITIAL_SESSION_HISTORY : []);
     }
   }, [activePatientId]);
 
@@ -257,11 +257,11 @@ export default function RehabDigitalTwin({ activePatient = null, handlePlayAudio
     api.getRehabHistory(activePatientId)
       .then((res) => {
         if (active && Array.isArray(res)) {
-          setSessionHistory(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []));
+          setSessionHistory(res.length > 0 ? res : (activePatientId === 'WALK-IN' ? INITIAL_SESSION_HISTORY : []));
         }
       })
       .catch(() => {
-        if (active) setSessionHistory(activePatientId === 'PAT-9842' ? INITIAL_SESSION_HISTORY : []);
+        if (active) setSessionHistory(activePatientId === 'WALK-IN' ? INITIAL_SESSION_HISTORY : []);
       });
     return () => { active = false; };
   }, [activePatientId]);

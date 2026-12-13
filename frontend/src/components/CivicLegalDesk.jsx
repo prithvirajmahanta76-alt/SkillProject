@@ -77,9 +77,9 @@ const INITIAL_PAST_GRIEVANCES = [
 ];
 
 export default function CivicLegalDesk({ activePatient = null, selectedLanguage = 'hi-IN' }) {
-  const activePatientId = activePatient?.id || 'PAT-9842';
-  const activePatientName = activePatient?.name || 'Rahul Sahoo';
-  const activePatientAbha = activePatient?.abha_id || '91-4829-1039-4820';
+  const activePatientId = activePatient?.id || 'WALK-IN';
+  const activePatientName = activePatient?.name || 'Walk-in Visitor';
+  const activePatientAbha = activePatient?.abha_id || 'NOT-LINKED';
   const [selectedTemplate, setSelectedTemplate] = useState(GRIEVANCE_TEMPLATES[0]);
   const [inputText, setInputText] = useState(GRIEVANCE_TEMPLATES[0].presetText);
   const [incidentDate, setIncidentDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -93,10 +93,10 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
     try {
       const res = await api.getGrievances(activePatientId);
       if (Array.isArray(res)) {
-        setPastGrievances(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []));
+        setPastGrievances(res.length > 0 ? res : (activePatientId === 'WALK-IN' ? INITIAL_PAST_GRIEVANCES : []));
       }
     } catch {
-      setPastGrievances(activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []);
+      setPastGrievances(activePatientId === 'WALK-IN' ? INITIAL_PAST_GRIEVANCES : []);
     }
   }, [activePatientId]);
 
@@ -123,13 +123,13 @@ export default function CivicLegalDesk({ activePatient = null, selectedLanguage 
       .then((res) => {
         if (active && Array.isArray(res)) {
           setGeneratedNotice(null);
-          setPastGrievances(res.length > 0 ? res : (activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []));
+          setPastGrievances(res.length > 0 ? res : (activePatientId === 'WALK-IN' ? INITIAL_PAST_GRIEVANCES : []));
         }
       })
       .catch(() => {
         if (active) {
           setGeneratedNotice(null);
-          setPastGrievances(activePatientId === 'PAT-9842' ? INITIAL_PAST_GRIEVANCES : []);
+          setPastGrievances(activePatientId === 'WALK-IN' ? INITIAL_PAST_GRIEVANCES : []);
         }
       });
     return () => { active = false; };

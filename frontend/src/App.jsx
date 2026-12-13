@@ -197,6 +197,10 @@ export default function App() {
   };
 
   const handleOpenCurrentOpdSlip = async () => {
+    if (!isAuthenticatedSession(authSession)) {
+      setShowAuthModal(true);
+      return;
+    }
     if (!activePatient?.id) {
       setShowPatientModal(true);
       return;
@@ -249,6 +253,10 @@ export default function App() {
   };
 
   const handleSaveConsultationAndOpenSlip = async () => {
+    if (!isAuthenticatedSession(authSession)) {
+      setShowAuthModal(true);
+      return;
+    }
     if (!activePatient?.id) {
       setShowPatientModal(true);
       return;
@@ -663,54 +671,6 @@ export default function App() {
   const visibleTabs = TABS.filter((t) => t.profiles.includes(deploymentProfile));
   const activeTabInfo = TABS.find((t) => t.id === activeTab) || TABS[0];
 
-  if (!isAuthenticatedSession(authSession)) {
-    return (
-      <div
-        className={highContrastMode ? 'wcag-aaa' : ''}
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '24px',
-          background: 'var(--bg-canvas)',
-          color: 'var(--text-primary)',
-        }}
-      >
-        <main style={{ width: '100%', maxWidth: '580px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px', justifyContent: 'center' }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'var(--brand-teal)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <HeartPulse size={22} color="#FFFFFF" />
-            </div>
-            <div>
-              <h1 style={{ margin: 0, fontSize: '20px', fontWeight: '800', color: 'var(--text-primary)' }}>
-                SignBridge Clinical OS
-              </h1>
-              <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
-                Sign in with a hospital staff or kiosk role to access patient workflows.
-              </p>
-            </div>
-          </div>
-
-          <ClinicianAuthModal
-            inline
-            authSession={authSession}
-            onAuthSuccess={(res) => {
-              persistAuthSession(res);
-              setAuthSession(res);
-            }}
-            onLogout={() => {
-              clearAuthSession();
-              setAuthSession(null);
-            }}
-            onClose={() => {}}
-          />
-        </main>
-      </div>
-    );
-  }
-
   return (
     <div className={highContrastMode ? 'wcag-aaa' : ''} style={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden', background: 'var(--bg-canvas)', color: 'var(--text-primary)' }}>
       {/* Edge Offline Detection & Auto-Sync Queue Banner */}
@@ -765,28 +725,40 @@ export default function App() {
             </div>
           </div>
 
-          {/* Active Patient Record Pill (Click to Switch / Register Real Patients) */}
+          {/* Active Patient Record Pill (Requires Staff Sign-In to Load Named Records) */}
           <button
             type="button"
-            onClick={() => setShowPatientModal(true)}
-            title="Switch active patient or register new patient"
+            onClick={() => (isAuthenticatedSession(authSession) ? setShowPatientModal(true) : setShowAuthModal(true))}
+            title={isAuthenticatedSession(authSession) ? 'Switch active patient or register new patient' : 'Sign in as clinical staff to view patient records'}
             style={{ marginLeft: '12px', padding: '5px 12px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-strong)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', cursor: 'pointer' }}
           >
-            <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{activePatient?.name || 'Select Patient'}</span>
-            <span style={{ color: 'var(--text-muted)' }}>·</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>{activePatient?.id || 'No Patient ID'}</span>
-            {!activePatient ? (
-              <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F5F5F4', color: '#52525B', border: '1px solid #D4D4D8', fontSize: '10px', fontWeight: '700' }}>
-                Select Intake
-              </span>
-            ) : Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 ? (
-              <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA', fontSize: '10px', fontWeight: '700' }}>
-                {activePatient.allergies[0]} Allergy
-              </span>
+            {!isAuthenticatedSession(authSession) ? (
+              <>
+                <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>Public Walk-in Demo</span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F0FDFA', color: '#0F766E', border: '1px solid #99F6E4', fontSize: '10px', fontWeight: '700' }}>
+                  Staff Sign In for Records
+                </span>
+              </>
             ) : (
-              <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F0FDF4', color: '#15803D', border: '1px solid #BBF7D0', fontSize: '10px', fontWeight: '700' }}>
-                No Known Allergies
-              </span>
+              <>
+                <span style={{ fontWeight: '700', color: 'var(--text-primary)' }}>{activePatient?.name || 'Select Patient'}</span>
+                <span style={{ color: 'var(--text-muted)' }}>·</span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>{activePatient?.id || 'No Patient ID'}</span>
+                {!activePatient ? (
+                  <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F5F5F4', color: '#52525B', border: '1px solid #D4D4D8', fontSize: '10px', fontWeight: '700' }}>
+                    Select Intake
+                  </span>
+                ) : Array.isArray(activePatient.allergies) && activePatient.allergies.length > 0 ? (
+                  <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#FEF2F2', color: '#B91C1C', border: '1px solid #FECACA', fontSize: '10px', fontWeight: '700' }}>
+                    {activePatient.allergies[0]} Allergy
+                  </span>
+                ) : (
+                  <span style={{ padding: '1px 7px', borderRadius: '999px', background: '#F0FDF4', color: '#15803D', border: '1px solid #BBF7D0', fontSize: '10px', fontWeight: '700' }}>
+                    No Known Allergies
+                  </span>
+                )}
+              </>
             )}
           </button>
         </div>
@@ -821,12 +793,14 @@ export default function App() {
           </div>
 
           <button
-            onClick={() => setShowAbhaModal(true)}
+            type="button"
+            onClick={() => (isAuthenticatedSession(authSession) ? setShowAbhaModal(true) : setShowAuthModal(true))}
             style={{ padding: '7px 13px', borderRadius: '8px', background: 'var(--bg-surface)', color: 'var(--text-primary)', border: '1px solid var(--border-strong)', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <CreditCard size={14} color="#0F766E" /> ABHA ID
           </button>
           <button
+            type="button"
             onClick={handleOpenCurrentOpdSlip}
             style={{ padding: '7px 13px', borderRadius: '8px', background: 'var(--brand-teal)', color: '#FFFFFF', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
@@ -851,7 +825,7 @@ export default function App() {
             }}
           >
             <ShieldCheck size={14} />
-            {authSession?.role === 'kiosk' ? 'Kiosk Role' : authSession?.role?.toUpperCase()}
+            {!isAuthenticatedSession(authSession) ? 'Staff Sign In' : (authSession.role === 'kiosk' ? 'Kiosk Role' : authSession.role.toUpperCase())}
           </button>
 
           <button
@@ -1111,7 +1085,7 @@ export default function App() {
               impactData={impactData}
               loadingImpact={loadingImpact}
               fetchImpactReport={fetchImpactReport}
-              setShowAbhaModal={setShowAbhaModal}
+              setShowAbhaModal={(open) => (isAuthenticatedSession(authSession) ? setShowAbhaModal(open) : setShowAuthModal(true))}
               setShowOpdModal={handleOpenCurrentOpdSlip}
               currentConsultId={currentConsultId}
               setCurrentConsultId={setCurrentConsultId}

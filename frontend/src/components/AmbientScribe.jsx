@@ -16,61 +16,46 @@ import api from '../services/api';
 import { blobToDataUri } from '../services/audioPlayer';
 
 const DEFAULT_TRANSCRIPT =
-  "Doctor: Where is the pain located? Patient: Severe stomach pain since two days with nausea after meals. Doctor: Let's prescribe Pantoprazole 40mg before breakfast and Drotikind-M for spasm. Avoid Amoxicillin due to penicillin allergy.";
+  "Clinician: Please describe your symptoms clearly. Patient: Sample fever and mild cough check. Clinician: Recommend rest, hydration, and tablet Paracetamol 650mg after food if needed.";
 
-const DEFAULT_CANDIDATE_DRUGS = 'Pantocid 40, Drotikind-M, Amoxicillin 500mg';
+const DEFAULT_CANDIDATE_DRUGS = 'Dolo 650, ORS Hydration';
 
 const INITIAL_AUDIT = {
-  consultation_id: 'OPD-CIVIL-1794156577',
-  patient_id: 'PAT-9842',
-  doctor_name: 'Dr. Anjali Mishra',
+  consultation_id: 'DEMO-SESSION',
+  patient_id: 'WALK-IN',
+  doctor_name: 'On-Duty Physician',
   soap_subjective:
-    'Chief complaints extracted from ambient speech: Acute Gastritis / Abdominal Pain, Nausea & GI Upset.',
+    'Ready for live consultation speech capture. Click Record Ambient Dialogue or Audit to run NLP extraction.',
   soap_objective:
-    'Observed vitals: BP 124/82 mmHg, HR 76 bpm, SpO2 98% RA. Clinical findings aligned with spoken physical exam dialogue.',
+    'Sample baseline vitals check available during consultation.',
   soap_assessment:
-    'Acute gastritis with functional dyspepsia (ICD-10 R10.9). Documented Penicillin sensitivity flagged (ICD-10 Z88.0).',
+    'Standby demo workflow — no patient-identifiable clinical record loaded.',
   soap_plan:
-    '1. Pantocid 40 — Verified in spoken consultation (@00:38).\n2. Drotikind-M — Verified in spoken consultation (@00:46).',
+    '1. Dolo 650 — Sample verified medication rule.',
   verified_drugs: [
     {
-      drug: 'Pantocid 40',
-      spoken_timestamp: '00:38',
+      drug: 'Dolo 650',
+      spoken_timestamp: '00:12',
       confidence: 0.98,
       status: 'VERIFIED_SPOKEN',
-      reason: "Verbatim acoustic match ('pantoprazole') confirmed in spoken consultation.",
-    },
-    {
-      drug: 'Drotikind-M',
-      spoken_timestamp: '00:46',
-      confidence: 0.98,
-      status: 'VERIFIED_SPOKEN',
-      reason: "Verbatim acoustic match ('drotikind') confirmed in spoken consultation.",
+      reason: 'Sample medication matched cleanly in demo transcript.',
     },
   ],
-  flagged_drugs: [
-    {
-      drug: 'Amoxicillin 500mg',
-      spoken_timestamp: '00:52',
-      confidence: 0.99,
-      status: 'CONTRAINDICATED_ALLERGY',
-      reason: "Contraindication / avoidance context detected near 'amoxicillin' in transcript.",
-    },
-  ],
-  audit_score: 66.7,
-  hallucination_detected: true,
-  audit_verdict: 'SAFETY WARNING: 1 unverified/contraindicated drug(s) intercepted by firewall.',
-  verification_hash: 'SB-AUDIT-98F4A21C00',
+  flagged_drugs: [],
+  audit_score: 100.0,
+  hallucination_detected: false,
+  audit_verdict: 'DEMO READY: Run live ambient transcription or clinical drug check.',
+  verification_hash: 'SB-DEMO-SESSION',
   created_at: new Date().toISOString(),
 };
 
 export default function AmbientScribe({
   activePatient = null,
-  currentConsultId = 'OPD-CIVIL-1794156577',
+  currentConsultId = '',
   isPlayingAudio,
   handlePlayAudio,
 }) {
-  const activePatientId = activePatient?.id || 'PAT-9842';
+  const activePatientId = activePatient?.id || 'WALK-IN';
   const [isRecording, setIsRecording] = useState(false);
   const [isAuditing, setIsAuditing] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState(DEFAULT_TRANSCRIPT);
@@ -116,7 +101,7 @@ export default function AmbientScribe({
       })
       .catch(() => {
         if (!active) return;
-        if (activePatientId === 'PAT-9842') {
+        if (activePatientId === 'WALK-IN') {
           setAuditData(INITIAL_AUDIT);
         } else {
           setAuditData({

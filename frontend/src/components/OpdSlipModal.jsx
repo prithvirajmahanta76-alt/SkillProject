@@ -15,25 +15,22 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
 
   const data = slipData || {
     hospitalName: 'GOVERNMENT CIVIL HOSPITAL',
-    opdId: 'OPD-CIVIL-1794156577',
+    opdId: 'DRAFT-SESSION',
     date: fallbackDate,
-    patientName: 'Rahul Sahoo',
-    ageGender: '28 Yrs / O+',
-    abhaNumber: '91-4829-1039-4820',
-    ward: 'General Medicine OPD - Unit 4',
-    doctor: 'Dr. Anjali Mishra (MD, General Medicine)',
-    chiefComplaints: 'Severe acute abdominal pain for 2 days',
-    regionalComplaint: 'डॉक्टर साहब, मेरे पेट में बहुत तेज़ दर्द हो रहा है।',
-    icd10: 'R10.9 (Unspecified Abdominal Pain)',
-    vitals: 'BP: 124/82 mmHg | Pulse: 78 bpm | SpO2: 98%',
-    allergies: 'CLEARED (Documented Allergies Avoided: Penicillin, Amoxicillin)',
+    patientName: 'Walk-in Visitor',
+    ageGender: '--',
+    abhaNumber: 'NOT-LINKED',
+    ward: 'General Medicine OPD',
+    doctor: 'On-Duty Physician',
+    chiefComplaints: 'Awaiting consultation entry',
+    regionalComplaint: '',
+    icd10: '--',
+    vitals: '--',
+    allergies: 'Sign in as clinical staff to verify allergy history',
     verificationStatus: 'PENDING_SIGN_OFF',
     signedByClinician: null,
     clinicianSignatureHash: null,
-    medications: [
-      { name: 'Tab. Dolo 650 (Paracetamol)', dosage: '1 tablet twice daily as needed', duration: '3 Days' },
-      { name: 'Tab. Pantocid 40 (Pantoprazole)', dosage: '1 tablet daily before breakfast', duration: '5 Days' },
-    ],
+    medications: [],
   };
 
   const isSigned = data.verificationStatus === 'VERIFIED_SIGNED' || Boolean(data.signedByClinician);

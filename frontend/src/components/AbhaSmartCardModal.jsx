@@ -9,16 +9,16 @@ export default function AbhaSmartCardModal({ onClose, patientData }) {
   const [isFlipped, setIsFlipped] = useState(false);
 
   const patient = patientData || {
-    name: 'Abhishek Pattnaik',
-    abhaNumber: '91-8421-9921-1049',
-    abhaAddress: 'abhishek.pattnaik@abdm',
-    dob: '14-08-1996',
-    gender: 'Male',
-    bloodGroup: 'O+',
-    phone: '+91 98421-99210',
-    allergies: 'Penicillin, Amoxicillin (Severe Anaphylaxis Risk)',
-    emergencyContact: '+91 98765-43210 (Father - Mr. Pattnaik)',
-    hospital: 'Government Civil Hospital, Ward 3 Bed 14',
+    name: 'Unregistered Visitor',
+    abhaNumber: 'NOT-LINKED',
+    abhaAddress: 'unregistered@abdm',
+    dob: '--',
+    gender: '--',
+    bloodGroup: '--',
+    phone: '--',
+    allergies: 'Sign in as clinical staff to view patient allergies',
+    emergencyContact: 'Civil Hospital Help Desk',
+    hospital: 'Government Civil Hospital',
   };
 
   return (
