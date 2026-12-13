@@ -36,3 +36,8 @@ dist-ssr/
 build/
 *.egg-info/
 
+# Graphify internal build cache (keep shareable graph.json, graph.html, GRAPH_REPORT.md)
+graphify-out/cache/
+graphify-out/.graphify_*
+graphify-out/needs_update
+

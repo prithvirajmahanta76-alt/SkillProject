@@ -700,6 +700,11 @@ def test_prune_gateway_and_gnani_vachana_providers():
     assert "or-IN" in prov["gnani_vachana"]["supported_locales"]
     assert "adaption_labs" in prov
     assert prov["adaption_labs"]["domains"] == ["medical", "language"]
+    assert "graphify" in prov
+    assert prov["graphify"]["graph_path"] == "graphify-out/graph.json"
+    if prov["graphify"]["available"]:
+        assert prov["graphify"]["nodes"] > 100
+        assert prov["graphify"]["edges"] > 100
 
     r_dom = _run(_req("GET", "/api/translate/adaption/domains"))
     assert r_dom.status_code == 200

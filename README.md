@@ -40,6 +40,7 @@ SignBridge puts two-way ISL communication, regional speech synthesis/transcripti
 - **Prune AI Gateway (`backend/app/core/gemini_client.py`):** Routes clinical LLM and Vision OCR calls through `https://api.withprune.com/v1/chat/completions` (`X-Prune-Cache: semantic`, PII Vault Guard, model remapping, and telemetry receipts exposed on `GET /` and `GET /api/speech/providers`), falling back automatically to direct `google-genai` and offline clinical lexicons.
 - **Gnani.ai Vachana (`backend/app/core/tts_engine.py`, `speech.py`):** Powers native regional TTS (`timbre-v3.0`) and STT (`prisma-v3.0`) across `en-IN`, `hi-IN`, `or-IN`, and `te-IN`, with Google Neural TTS and browser Web Speech fallbacks.
 - **Adaption Labs (`backend/app/core/adaption_client.py`, `translate.py`):** Connects to `https://api.prod.adaptionlabs.ai` (`medical` and `language` domains) via `/api/translate/adaption/*` to estimate and generate synthetic multilingual ISL evaluation datasets without exposing real patient data.
+- **Graphify (`graphify-out/`):** Built using `graphifyy` AST extraction and community clustering across the backend and frontend codebase (`graphify-out/GRAPH_REPORT.md`, `graphify-out/graph.json`, and interactive `graphify-out/graph.html`, surfaced in `GET /api/speech/providers`).
 
 ---
 
@@ -77,6 +78,7 @@ SkillProject/
 ├── Dockerfile.backend
 ├── Dockerfile.frontend
 ├── docker-compose.yml
+├── graphify-out/                      # Graphify AST knowledge graph, HTML map, and report
 ├── .env.example
 └── DEMO_DEPLOYMENT.md
 ```
