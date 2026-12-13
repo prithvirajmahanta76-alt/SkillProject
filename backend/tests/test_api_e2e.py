@@ -679,3 +679,27 @@ def test_active_alerts_scribe_auto_drugs_and_fhir_encounter():
     assert _run(_req("POST", "/api/emergency/triage-evaluate", json={"isl_tokens": ["I", "BREATHE"]})).json()["triage_color"] == "RED"
     assert _run(_req("POST", "/api/emergency/triage-evaluate", json={"isl_tokens": ["CHEST", "PAIN"]})).json()["triage_color"] == "ORANGE"
     assert _run(_req("POST", "/api/emergency/triage-evaluate", json={"isl_tokens": ["I", "PAIN", "STOMACH"]})).json()["triage_color"] == "YELLOW"
+
+
+def test_prune_gateway_and_gnani_vachana_providers():
+    from app.core.gemini_client import _extract_prune_text, get_prune_telemetry, has_llm_credentials
+
+    assert _extract_prune_text({"choices": [{"message": {"content": '{"ok": true}'}}]}) == '{"ok": true}'
+    assert (
+        _extract_prune_text({"candidates": [{"content": {"parts": [{"text": '{"ok": true}'}]}}]})
+        == '{"ok": true}'
+    )
+    assert isinstance(has_llm_credentials(), bool)
+    assert "gateway_configured" in get_prune_telemetry()
+
+    r_prov = _run(_req("GET", "/api/speech/providers"))
+    assert r_prov.status_code == 200
+    prov = r_prov.json()
+    assert prov["gnani_vachana"]["tts_model"] == "timbre-v3.0"
+    assert prov["gnani_vachana"]["stt_model"] == "prisma-v3.0"
+    assert "or-IN" in prov["gnani_vachana"]["supported_locales"]
+
+    r_root = _run(_req("GET", "/"))
+    assert r_root.status_code == 200
+    assert "voice_ai_provider" in r_root.json()
+    assert "prune_telemetry" in r_root.json()

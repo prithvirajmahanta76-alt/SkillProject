@@ -190,22 +190,7 @@ backend/
 
 ---
 
-## 8. Hackathon Execution Roadmap (MoSCoW Matrix)
-
-| Milestone | Deliverables | Target Phase | Status |
-| :--- | :--- | :--- | :--- |
-| **Must Have (P0)** | 2-Way Sign-to-Speech & Speech-to-Sign with 25 ISL signs and Gemini Grammar. | Phase 1 & 2 | ✅ Completed & Verified |
-| **Must Have (P0)** | Hospital Kiosk Dual-Screen layout (Doctor view + Patient view). | Phase 2 | ✅ Completed & Verified |
-| **Must Have (P0)** | 1-Tap SOS Emergency Cards with Regional Audio Alert & 5s grace window. | Phase 2 | ✅ Completed & Verified |
-| **Should Have (P1)** | Blind Mode: Camera Medicine & Signboard Scanner using Gemini Vision. | Phase 3 | ✅ Completed & Verified |
-| **Should Have (P1)** | Motor Mode: Hands-Free Head-Nod & Blink detector with MediaPipe Face Mesh. | Phase 3 | ✅ Completed & Verified |
-| **Should Have (P1)** | ABDM FHIR Health Records, ICD-10 & SNOMED Coding, Verifiable OPD Slips. | Phase 5 | ✅ Completed & Verified |
-| **Could Have (P2)** | Multi-Language Toggle (Hindi, Odia, Telugu, English) across all views. | Phase 4 | ✅ Completed & Verified |
-| **Could Have (P2)** | Hospital Impact, ABDM M1-M3 Certification, and Cost-Benefit ROI Matrix. | Phase 6 | ✅ Completed & Verified |
-
----
-
-## 9. Quick Start Guide
+## 8. Quick Start Guide
 
 ### 🚀 Launching Both Servers
 
@@ -233,7 +218,7 @@ backend/
 
 ---
 
-## 10. Live Verification URLs
+## 9. Live Verification URLs
 
 | Service | URL | Notes |
 | :--- | :--- | :--- |

@@ -73,6 +73,10 @@ class Settings(BaseModel):
     # AI & Clinical ML Gating
     GEMINI_API_KEY: str = Field(default_factory=lambda: os.getenv("GEMINI_API_KEY", ""))
     GEMINI_MODEL: str = Field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+    PRUNE_API_KEY: str = Field(default_factory=lambda: os.getenv("PRUNE_API_KEY", ""))
+    PRUNE_BASE_URL: str = Field(default_factory=lambda: os.getenv("PRUNE_BASE_URL", "https://api.withprune.com/v1"))
+    GNANI_API_KEY: str = Field(default_factory=lambda: os.getenv("GNANI_API_KEY", ""))
+    GNANI_BASE_URL: str = Field(default_factory=lambda: os.getenv("GNANI_BASE_URL", "https://api.vachana.ai"))
     CONFIDENCE_THRESHOLD: float = 0.60
     MAX_TRANSITION_VARIANCE: float = 0.35
 

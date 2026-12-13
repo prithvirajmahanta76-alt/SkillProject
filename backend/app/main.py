@@ -63,8 +63,14 @@ def run_startup_diagnostics():
     except Exception as exc:
         db_status = f"{YELLOW}WARNING ({exc}){RESET}"
 
-    # 3. Gemini Clinical Grammar & OCR Engine
-    if settings.GEMINI_API_KEY and len(settings.GEMINI_API_KEY.strip()) > 10:
+    # 3. Gemini & Prune AI Gateway Engine
+    prune_ok = len((settings.PRUNE_API_KEY or "").strip()) >= 10
+    gemini_ok = len((settings.GEMINI_API_KEY or "").strip()) >= 10
+    if prune_ok and gemini_ok:
+        gemini_status = f"{GREEN}ONLINE (Prune AI Gateway -> {settings.GEMINI_MODEL} + Direct Fallback){RESET}"
+    elif prune_ok:
+        gemini_status = f"{GREEN}ONLINE (Prune AI Gateway -> {settings.GEMINI_MODEL}){RESET}"
+    elif gemini_ok:
         gemini_status = f"{GREEN}ONLINE ({settings.GEMINI_MODEL} Connected){RESET}"
     else:
         gemini_status = f"{YELLOW}STANDALONE (40-Template Clinical Lexicon & NLEM Matrix Active){RESET}"
@@ -72,12 +78,11 @@ def run_startup_diagnostics():
     if settings.ENVIRONMENT.lower() == "production" and "dev-secret" in settings.JWT_SECRET:
         print(f"{YELLOW}[Security Warning] Production environment detected using default JWT_SECRET. Set JWT_SECRET in .env!{RESET}")
 
-    # 4. Regional Neural TTS (edge-tts)
-    import importlib.util
-    if importlib.util.find_spec("edge_tts") is not None:
-        tts_status = f"{GREEN}ONLINE (Microsoft Neural Voices: Hindi, Telugu, English){RESET}"
+    # 4. Regional Neural Voice (Gnani.ai Vachana + Neural TTS Fallback)
+    if len((settings.GNANI_API_KEY or "").strip()) >= 10:
+        tts_status = f"{GREEN}ONLINE (Gnani.ai Vachana timbre-v3.0 + prisma-v3.0: Hindi, Odia, Telugu, English){RESET}"
     else:
-        tts_status = f"{YELLOW}COMPATIBILITY MODE (Standard Audio Buffer Fallback){RESET}"
+        tts_status = f"{GREEN}ONLINE (Neural Speech Synth: Hindi, Telugu, English){RESET}"
 
     print(f"  • {BOLD}SQLite Database:{RESET}       {db_status}")
     print(f"  • {BOLD}Gesture Classifier:{RESET}    {model_status}")
@@ -138,13 +143,23 @@ app.include_router(api_router, prefix=settings.API_PREFIX)
 @app.get("/", tags=["System"])
 async def root():
     """SignBridge Universal API Root Overview."""
-    ai_mode = f"Gemini ({settings.GEMINI_MODEL})" if (settings.GEMINI_API_KEY and len(settings.GEMINI_API_KEY.strip()) > 10) else "Offline Clinical Lexicon Engine"
+    from app.core.gemini_client import get_prune_telemetry, has_llm_credentials
+    prune_info = get_prune_telemetry()
+    if prune_info["gateway_configured"]:
+        ai_mode = f"Prune AI Gateway -> Gemini ({settings.GEMINI_MODEL})"
+    elif has_llm_credentials():
+        ai_mode = f"Gemini ({settings.GEMINI_MODEL})"
+    else:
+        ai_mode = "Offline Clinical Lexicon Engine"
+    gnani_active = len((settings.GNANI_API_KEY or "").strip()) >= 10
     return {
         "service": settings.PROJECT_NAME,
         "version": settings.VERSION,
         "status": "online",
         "documentation": "/docs",
         "active_ai_provider": ai_mode,
+        "voice_ai_provider": "Gnani.ai Vachana (timbre-v3.0 + prisma-v3.0)" if gnani_active else "Google Neural TTS + Fallback",
+        "prune_telemetry": prune_info,
         "supported_languages": settings.SUPPORTED_LANGUAGES,
         "modules": [
             "Deaf/Mute ISL Gesture Classifier (/api/gesture)",

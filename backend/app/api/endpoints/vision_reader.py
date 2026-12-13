@@ -2,13 +2,10 @@ import base64
 import re
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, status
-from google import genai
-from google.genai import types
 from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts
-from app.core.config import settings
-from app.core.gemini_client import extract_json_payload
+from app.core.gemini_client import generate_clinical_json, has_llm_credentials
 
 router = APIRouter()
 
@@ -185,14 +182,11 @@ def _clean_base64(data_uri: str) -> tuple[str, bytes]:
 
 
 def _scan_medicine_with_gemini(image_base64: str, preferred_language: str) -> Optional[dict]:
-    api_key = settings.GEMINI_API_KEY
-    if not api_key:
+    if not has_llm_credentials():
         return None
 
     try:
         mime_type, raw_bytes = _clean_base64(image_base64)
-        client = genai.Client(api_key=api_key)
-
         prompt = f"""You are the SignBridge Universal Medicine Scanner designed for blind and visually impaired patients in India.
 Analyze this medicine packaging / strip / prescription.
 Extract the drug details accurately.
@@ -210,26 +204,17 @@ Respond strictly in pure JSON format:
   "spoken_summary": "Clear, concise spoken sentence for blind user in {preferred_language}.",
   "confidence": 0.96
 }}"""
-
-        image_part = types.Part.from_bytes(data=raw_bytes, mime_type=mime_type)
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=[prompt, image_part],
-        )
-        return extract_json_payload(response.text or "")
+        return generate_clinical_json(prompt, data_bytes=raw_bytes, mime_type=mime_type)
     except Exception:
         return None
 
 
 def _scan_signboard_with_gemini(image_base64: str, preferred_language: str) -> Optional[dict]:
-    api_key = settings.GEMINI_API_KEY
-    if not api_key:
+    if not has_llm_credentials():
         return None
 
     try:
         mime_type, raw_bytes = _clean_base64(image_base64)
-        client = genai.Client(api_key=api_key)
-
         prompt = f"""You are the SignBridge Universal Hospital Navigation Scanner for blind and elderly patients.
 Analyze this image of a hospital corridor, door, or directional signboard.
 Extract:
@@ -247,13 +232,7 @@ Respond strictly in pure JSON format:
   "spoken_summary": "...",
   "emergency_facility": true
 }}"""
-
-        image_part = types.Part.from_bytes(data=raw_bytes, mime_type=mime_type)
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=[prompt, image_part],
-        )
-        return extract_json_payload(response.text or "")
+        return generate_clinical_json(prompt, data_bytes=raw_bytes, mime_type=mime_type)
     except Exception:
         return None
 

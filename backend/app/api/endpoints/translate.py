@@ -4,8 +4,7 @@ from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from app.core.clinical_safety import check_drug_allergy_conflicts
-from app.core.config import settings
-from app.core.gemini_client import generate_clinical_json
+from app.core.gemini_client import generate_clinical_json, has_llm_credentials
 from app.ml.vocabulary import GLOSS_LIST
 
 router = APIRouter()
@@ -203,7 +202,7 @@ def _synthesize_with_gemini(tokens: List[str], target_language: str, medical_con
     if cache_key in _SYNTHESIS_CACHE:
         return _SYNTHESIS_CACHE[cache_key]
 
-    if not settings.GEMINI_API_KEY:
+    if not has_llm_credentials():
         return None
 
     lang_names = {"hi": "Hindi (हिन्दी)", "or": "Odia (ଓଡ଼ିଆ)", "te": "Telugu (తెలుగు)", "en": "English"}
@@ -242,7 +241,7 @@ def _text_to_gloss_with_gemini(text: str, source_language: str) -> Optional[dict
     if cache_key in _GLOSS_CACHE:
         return _GLOSS_CACHE[cache_key]
 
-    if not settings.GEMINI_API_KEY:
+    if not has_llm_credentials():
         return None
 
     prompt = f"""You are the SignBridge Universal ISL Tokenizer.

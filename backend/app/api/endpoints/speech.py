@@ -4,11 +4,13 @@ import re
 import struct
 import wave
 from typing import List, Optional, Dict, Any
+import httpx
 import numpy as np
 from fastapi import APIRouter, status
 from pydantic import BaseModel, Field
 
 from app.core.config import settings
+from app.core.gemini_client import generate_clinical_text, get_prune_telemetry, has_llm_credentials
 from app.core.tts_engine import synthesize_speech_mp3
 
 router = APIRouter()
@@ -177,8 +179,8 @@ class SignSequenceResponse(BaseModel):
     "/tts",
     response_model=TTSResponse,
     status_code=status.HTTP_200_OK,
-    summary="Synthesize Regional Indian Voice Audio (Real MP3 TTS + Offline Fallback)",
-    description="Generates live MP3 speech audio in Hindi, Odia (phonetic bridge), Telugu, and Indian English.",
+    summary="Synthesize Regional Indian Voice Audio (Gnani Vachana + Neural TTS Fallback)",
+    description="Generates live speech audio in Hindi, Odia, Telugu, and Indian English via Gnani.ai Vachana timbre-v3.0 with neural fallback.",
 )
 async def text_to_speech(request: TTSRequest) -> TTSResponse:
     duration = max(1.5, len(request.text.split()) * 0.45)
@@ -186,6 +188,7 @@ async def text_to_speech(request: TTSRequest) -> TTSResponse:
         text=request.text,
         language=request.language,
         phonetic_text=request.phonetic_text,
+        voice_gender=request.voice_gender or "FEMALE",
     )
 
     return TTSResponse(
@@ -249,41 +252,84 @@ def _compute_wav_dsp(wav_bytes: bytes) -> Optional[Dict[str, float]]:
         return None
 
 
+async def _transcribe_with_gnani_vachana(audio_bytes: bytes, mime_type: str, language: str) -> Optional[str]:
+    """Transcribes Indic/English clinical speech via Gnani.ai Vachana STT (prisma-v3.0)."""
+    gnani_key = (settings.GNANI_API_KEY or "").strip()
+    if len(gnani_key) < 10:
+        return None
+    ext = "webm" if "webm" in mime_type else ("mp3" if "mp3" in mime_type else "wav")
+    url = f"{settings.GNANI_BASE_URL.rstrip('/')}/stt/v3"
+    headers = {"X-API-Key-ID": gnani_key}
+    data = {
+        "model": "prisma-v3.0",
+        "language_code": language if language in {"en-IN", "hi-IN", "or-IN", "te-IN"} else "indic-auto",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.post(
+                url,
+                headers=headers,
+                data=data,
+                files={"audio_file": (f"recording.{ext}", audio_bytes, mime_type)},
+            )
+        if resp.status_code == 200:
+            payload = resp.json()
+            transcript = (payload.get("transcript") or "").strip()
+            if transcript:
+                return transcript
+    except Exception:
+        pass
+    return None
+
+
+@router.get("/providers", status_code=status.HTTP_200_OK, summary="Speech & AI Provider Telemetry")
+async def get_speech_and_ai_providers():
+    """Reports active voice (Gnani.ai Vachana) and LLM Gateway (Prune + Gemini) status."""
+    return {
+        "gnani_vachana": {
+            "configured": len((settings.GNANI_API_KEY or "").strip()) >= 10,
+            "base_url": settings.GNANI_BASE_URL,
+            "tts_model": "timbre-v3.0",
+            "stt_model": "prisma-v3.0",
+            "supported_locales": ["en-IN", "hi-IN", "or-IN", "te-IN"],
+        },
+        "prune_gateway": get_prune_telemetry(),
+    }
+
+
 @router.post(
     "/stt",
     response_model=STTResponse,
     status_code=status.HTTP_200_OK,
-    summary="Speech to Text for Regional Audio (Gemini Multimodal + Fallback)",
-    description="Transcribes live microphone audio from hospital staff or patients.",
+    summary="Speech to Text for Regional Audio (Gnani Vachana + Gemini Fallback)",
+    description="Transcribes live microphone audio using Gnani.ai Vachana prisma-v3.0 with Gemini multimodal and offline clinical fallbacks.",
 )
 async def speech_to_text(request: STTRequest) -> STTResponse:
-    if (
-        settings.GEMINI_API_KEY
-        and request.audio_base64
-        and len(request.audio_base64) > 250
-        and "dummy" not in request.audio_base64.lower()
-    ):
+    if request.audio_base64 and len(request.audio_base64) > 250 and "dummy" not in request.audio_base64.lower():
         try:
-            from google import genai
-            from google.genai import types
             mime_type, audio_bytes = _decode_audio_b64(request.audio_base64)
-            client = genai.Client(api_key=settings.GEMINI_API_KEY)
-            prompt = (
-                f"Transcribe this clinical medical audio accurately in {request.language}. "
-                "Return ONLY the clean verbatim transcript text without commentary."
-            )
-            resp = client.models.generate_content(
-                model=settings.GEMINI_MODEL,
-                contents=[prompt, types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)],
-            )
-            transcript_text = (resp.text or "").strip().strip('"')
-            if transcript_text:
+            gnani_text = await _transcribe_with_gnani_vachana(audio_bytes, mime_type, request.language)
+            if gnani_text:
                 return STTResponse(
-                    transcript=transcript_text,
-                    confidence=0.96,
+                    transcript=gnani_text,
+                    confidence=0.97,
                     detected_language=request.language,
-                    word_count=len(transcript_text.split()),
+                    word_count=len(gnani_text.split()),
                 )
+
+            if has_llm_credentials():
+                prompt = (
+                    f"Transcribe this clinical medical audio accurately in {request.language}. "
+                    "Return ONLY the clean verbatim transcript text without commentary."
+                )
+                gemini_text = (generate_clinical_text(prompt, data_bytes=audio_bytes, mime_type=mime_type) or "").strip().strip('"')
+                if gemini_text:
+                    return STTResponse(
+                        transcript=gemini_text,
+                        confidence=0.96,
+                        detected_language=request.language,
+                        word_count=len(gemini_text.split()),
+                    )
         except Exception:
             pass
 
