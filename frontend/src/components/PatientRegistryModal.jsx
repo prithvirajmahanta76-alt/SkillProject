@@ -129,6 +129,8 @@ export default function PatientRegistryModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close Patient Registry modal"
+            title="Close Patient Registry modal"
             style={{ background: 'transparent', color: 'var(--text-muted)', padding: '4px' }}
           >
             <X size={18} />

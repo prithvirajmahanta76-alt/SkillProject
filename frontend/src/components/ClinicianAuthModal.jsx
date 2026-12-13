@@ -82,7 +82,7 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
           <h3 style={{ fontSize: '15px', fontWeight: '800', margin: 0 }}>Clinical RBAC Session &amp; Audit Log</h3>
         </div>
         {!inline && (
-          <button type="button" onClick={onClose} style={{ background: 'var(--bg-canvas)', padding: '6px', borderRadius: '8px', color: 'var(--text-secondary)' }}>
+          <button type="button" onClick={onClose} aria-label="Close Clinical RBAC modal" title="Close Clinical RBAC modal" style={{ background: 'var(--bg-canvas)', padding: '6px', borderRadius: '8px', color: 'var(--text-secondary)' }}>
             <X size={16} />
           </button>
         )}

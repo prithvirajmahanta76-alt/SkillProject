@@ -742,7 +742,9 @@ export default function App() {
         {/* Left: Collapse Toggle + Brand + Active Breadcrumb */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <button
+            type="button"
             onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
             title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
             style={{ width: '34px', height: '34px', borderRadius: '8px', background: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}
           >
@@ -865,6 +867,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setHighContrastMode((v) => !v)}
+            aria-label="Toggle WCAG AAA High-Contrast Mode"
             title="Toggle WCAG AAA High-Contrast Mode"
             style={{ padding: '6px 9px', borderRadius: '8px', background: highContrastMode ? '#FDE047' : 'var(--bg-canvas)', border: '1px solid var(--border-hairline)', color: highContrastMode ? '#000' : 'var(--text-secondary)', fontSize: '11px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '4px' }}
           >

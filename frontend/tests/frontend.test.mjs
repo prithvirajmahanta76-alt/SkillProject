@@ -142,3 +142,29 @@ test('all <select> elements across JSX have accessible names', () => {
   }
   assert.deepEqual(missing, []);
 });
+
+test('all icon-only <button> elements across JSX have discernible aria-label', () => {
+  const srcRoot = path.resolve('src');
+  const jsxFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.jsx')) jsxFiles.push(full);
+    }
+  };
+  walk(srcRoot);
+
+  const missing = [];
+  for (const file of jsxFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    for (const m of src.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+      const attrs = m[1];
+      const stripped = m[2].replace(/<[^>]+>/g, '').trim();
+      if (!stripped && !/aria-label=|aria-labelledby=/.test(attrs)) {
+        missing.push(path.relative(srcRoot, file));
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});

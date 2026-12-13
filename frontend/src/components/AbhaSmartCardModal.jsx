@@ -82,6 +82,8 @@ export default function AbhaSmartCardModal({ onClose, patientData }) {
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close ABHA Smart Card modal"
+            title="Close ABHA Smart Card modal"
             style={{
               background: 'rgba(217, 180, 130, 0.25)',
               border: 'none',

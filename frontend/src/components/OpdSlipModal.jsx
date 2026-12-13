@@ -125,6 +125,8 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close OPD Slip modal"
+            title="Close OPD Slip modal"
             style={{
               background: 'rgba(217, 180, 130, 0.25)',
               border: 'none',
@@ -332,6 +334,8 @@ export default function OpdSlipModal({ onClose, slipData, authSession, onSlipUpd
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close OPD Slip modal"
+            title="Close OPD Slip modal"
             style={{
               padding: '9px 16px',
               borderRadius: '10px',
