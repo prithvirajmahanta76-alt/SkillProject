@@ -572,8 +572,10 @@ export default function LiveCameraTracker({ onSignDetected, activeSign = 'PAIN' 
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <Sliders size={13} color="#0F766E" />
-          <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)' }}>Calibrate Hand:</span>
+          <label htmlFor="calibrate-hand-sign-select" style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)' }}>Calibrate Hand:</label>
           <select
+            id="calibrate-hand-sign-select"
+            aria-label="Select ISL sign to calibrate"
             value={calSign}
             onChange={(e) => setCalSign(e.target.value)}
             style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--border-strong)', fontSize: '11px', fontWeight: '600', background: '#fff' }}

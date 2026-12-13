@@ -888,10 +888,12 @@ export default function App() {
         <aside style={{ width: sidebarCollapsed ? '68px' : '228px', background: 'var(--bg-surface)', borderRight: '1px solid var(--border-hairline)', display: 'flex', flexDirection: 'column', padding: '14px 10px', gap: '2px', flexShrink: 0, overflowY: 'auto', transition: 'width 0.2s ease' }}>
           {!sidebarCollapsed && (
             <div style={{ marginBottom: '10px', padding: '0 4px' }}>
-              <label style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+              <label htmlFor="deployment-profile-select" style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
                 Deployment Profile
               </label>
               <select
+                id="deployment-profile-select"
+                aria-label="Deployment Profile"
                 value={deploymentProfile}
                 onChange={(e) => {
                   const nextProfile = e.target.value;

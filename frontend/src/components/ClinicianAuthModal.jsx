@@ -92,8 +92,10 @@ export default function ClinicianAuthModal({ authSession, onAuthSuccess, onLogou
         <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div>
-              <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Select Clinical Role</label>
+              <label htmlFor="clinical-role-select" style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>Select Clinical Role</label>
               <select
+                id="clinical-role-select"
+                aria-label="Select Clinical Role"
                 value={role}
                 onChange={(e) => {
                   const next = ROLE_PRESETS.find((r) => r.id === e.target.value);

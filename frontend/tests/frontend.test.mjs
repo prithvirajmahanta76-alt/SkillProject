@@ -117,3 +117,28 @@ test('CSS root theme tokens meet WCAG 2.0 AA >= 4.5:1 color contrast', () => {
   assert.ok(contrast('#FFFFFF', vars['--brand-teal']) >= 4.5);
   assert.ok(contrast('#FFFFFF', vars['--status-success']) >= 4.5);
 });
+
+test('all <select> elements across JSX have accessible names', () => {
+  const srcRoot = path.resolve('src');
+  const jsxFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.jsx')) jsxFiles.push(full);
+    }
+  };
+  walk(srcRoot);
+
+  const missing = [];
+  for (const file of jsxFiles) {
+    const src = fs.readFileSync(file, 'utf8');
+    for (const match of src.matchAll(/<select\b([^>]*)>/g)) {
+      const attrs = match[1];
+      if (!/aria-label=|aria-labelledby=/.test(attrs)) {
+        missing.push(`${path.relative(srcRoot, file)} (${attrs.trim().slice(0, 60)})`);
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+});
